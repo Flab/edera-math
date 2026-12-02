@@ -1,0 +1,260 @@
+//
+// caching allocator for device memory (SYCL USM, AdaptiveCpp)
+//
+// why it exists (measured with AdaptiveCpp 25.10):
+//  - sycl::free waits until the device is idle (CUDA and OpenCL): freeing a temporary
+//    after each operation serializes the whole pipeline
+//  - malloc_device + free costs ~10 us on CUDA and OpenCL
+//  - sycl::usm_allocator does not support usm::alloc::device (static_assert)
+//  - a failed allocation returns nullptr AND leaves a global asynchronous error in the runtime:
+//    if nobody takes it, the next wait_and_throw (or the end of the program) calls std::terminate
+//
+// the allocator keeps the freed blocks and gives them back to the next allocations.
+// it is safe because every block belongs to ONE in-order queue: an operation that
+// reuses a block is executed after all the operations that used it before.
+// a pointer must not be used on another queue without waiting first.
+//
+
+#ifndef EDERA_MATH_DL_ALLOCATOR_H
+#define EDERA_MATH_DL_ALLOCATOR_H
+
+#include <sycl/sycl.hpp>
+#include "eml/config.h"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <mutex>
+#include <new>
+#include <unordered_map>
+#include <vector>
+
+
+
+namespace eml::dl{
+
+
+
+//======================================================================================================================
+//----PROGRAM EXIT
+//======================================================================================================================
+// the CUDA runtime registers its cleanup at exit with the first cudaMalloc: a context in a static
+// variable is destroyed after it, and a sycl::free in that moment crashes (segmentation fault).
+// after its first allocation every allocator registers this callback: it runs before the cleanup of
+// the backends used until then, and from that moment the allocators do not call the device any more
+// (the system takes back the memory at the end of the process)
+
+    namespace detail{
+
+        inline std::atomic<bool>& program_exiting()
+        {
+            static std::atomic<bool> flag{false};
+            return flag;
+        }//()
+
+        inline void set_program_exiting()
+        {
+            program_exiting().store(true);
+        }//()
+
+    }//detail
+
+
+
+
+//======================================================================================================================
+//----STATISTICS
+//======================================================================================================================
+
+    struct allocator_stats
+    {
+        size_t bytes_in_use       = 0;  ///< bytes given to tensors
+        size_t bytes_cached       = 0;  ///< bytes freed by the tensors, kept for reuse
+        size_t device_allocations = 0;  ///< real calls to sycl::malloc_device
+        size_t cache_hits         = 0;  ///< allocations served by the cache
+    };//----
+
+
+
+
+//======================================================================================================================
+//----CACHING ALLOCATOR
+//======================================================================================================================
+
+    class caching_allocator
+    {
+    public:
+        static constexpr size_t alignment = 256;   ///< the same on every backend (OpenMP gives 64 by default)
+
+
+        explicit caching_allocator(sycl::queue _queue)
+            :m_queue{std::move(_queue)}
+            ,m_errors{m_queue.get_context(), m_queue.get_device(), drain_allocation_errors}
+        {
+            EML_ASSERT(m_queue.is_in_order(), "caching_allocator: the queue must be in order");
+        }//()
+
+        caching_allocator(const caching_allocator&) = delete;
+        caching_allocator& operator =(const caching_allocator&) = delete;
+
+        ~caching_allocator()
+        {
+            if (!detail::program_exiting().load())
+                empty_cache();
+        }//()
+
+
+        /// size of the block really reserved for _bytes
+        /// up to 1 MiB: multiple of 512 bytes, then 4 steps for each power of 2 (waste < 25%)
+        static constexpr size_t round_size(size_t _bytes)
+        {
+            constexpr size_t small = 512;
+            constexpr size_t large = size_t(1) << 20;
+
+            if (_bytes == 0)
+                return small;
+            if (_bytes <= large)
+                return (_bytes + small - 1) / small * small;
+
+            size_t p = large;
+            while (p * 2 < _bytes)
+                p *= 2;
+            size_t step = p / 4;
+            return (_bytes + step - 1) / step * step;
+        }//()
+
+
+        void* allocate(size_t _bytes)
+        {
+            const size_t size = round_size(_bytes);
+            std::lock_guard<std::mutex> lock{m_mutex};
+
+            auto it = m_free.find(size);
+            if (it != m_free.end() && !it->second.empty()) {
+                void *p = it->second.back();
+                it->second.pop_back();
+                m_stats.bytes_cached -= size;
+                m_stats.bytes_in_use += size;
+                ++m_stats.cache_hits;
+                m_size[p] = size;
+                return p;
+            }
+
+            void *p = device_alloc(size);
+            if (p == nullptr) {
+                // out of memory: give the cached blocks back to the device and try again
+                release_cached_locked();
+                p = device_alloc(size);
+            }
+            if (p == nullptr)
+                throw std::bad_alloc{};
+
+            ++m_stats.device_allocations;
+            m_stats.bytes_in_use += size;
+            m_size[p] = size;
+            return p;
+        }//()
+
+
+        /// the block goes back to the cache: no wait, no sycl::free
+        void deallocate(void *_ptr)
+        {
+            if (_ptr == nullptr)
+                return;
+
+            std::lock_guard<std::mutex> lock{m_mutex};
+            auto it = m_size.find(_ptr);
+            EML_ASSERT(it != m_size.end(), "caching_allocator: pointer not allocated here");
+
+            const size_t size = it->second;
+            m_size.erase(it);
+            m_free[size].push_back(_ptr);
+            m_stats.bytes_in_use -= size;
+            m_stats.bytes_cached += size;
+        }//()
+
+
+        /// frees the cached blocks (waits for the queue)
+        void empty_cache()
+        {
+            std::lock_guard<std::mutex> lock{m_mutex};
+            release_cached_locked();
+        }//()
+
+
+        allocator_stats stats() const
+        {
+            std::lock_guard<std::mutex> lock{m_mutex};
+            return m_stats;
+        }//()
+
+
+        sycl::queue& queue() { return m_queue; }
+
+
+    private:
+        /// the allocation errors are reported with std::bad_alloc: they are removed,
+        /// any other error is thrown again
+        static void drain_allocation_errors(sycl::exception_list _list)
+        {
+            for (const std::exception_ptr &e : _list) {
+                try {
+                    std::rethrow_exception(e);
+                } catch (const sycl::exception &ex) {
+                    if (ex.code() != sycl::errc::memory_allocation)
+                        throw;
+                }
+            }
+        }//()
+
+        void* device_alloc(size_t _size)
+        {
+            void *p = nullptr;
+            try {
+                p = sycl::aligned_alloc_device(alignment, _size, m_queue);
+            } catch (const sycl::exception &ex) {
+                if (ex.code() != sycl::errc::memory_allocation)
+                    throw;
+            }
+            if (p == nullptr) {
+                m_errors.throw_asynchronous();   // takes the global error of the failed allocation
+                return nullptr;
+            }
+
+            if (!m_exit_registered) {
+                // after the first allocation: the backend has already registered its cleanup
+                std::atexit(detail::set_program_exiting);
+                m_exit_registered = true;
+            }
+            return p;
+        }//()
+
+        void release_cached_locked()
+        {
+            if (m_stats.bytes_cached == 0)
+                return;
+
+            m_queue.wait();
+            for (auto &bucket : m_free)
+                for (void *p : bucket.second)
+                    sycl::free(p, m_queue);
+            m_free.clear();
+            m_stats.bytes_cached = 0;
+        }//()
+
+
+        sycl::queue                                   m_queue;
+        sycl::queue                                   m_errors;   ///< only to take the errors of the allocations
+        mutable std::mutex                            m_mutex;
+        std::unordered_map<size_t, std::vector<void*>> m_free;   ///< size -> freed blocks
+        std::unordered_map<void*, size_t>             m_size;   ///< blocks in use -> size
+        allocator_stats                               m_stats;
+        bool                                          m_exit_registered = false;
+    };//----
+
+
+
+}//eml::dl
+
+#endif //EDERA_MATH_DL_ALLOCATOR_H
