@@ -53,7 +53,7 @@ namespace eml::dl{
             ow = (w + 2 * padding - dilation * (kw - 1) - 1) / stride + 1;
             EML_DL_CHECK(oh > 0 && ow > 0, "the kernel is larger than the padded input %s", EML_SHAPE(_input));
         }//()
-    };//----
+    };//[]
 
 
 
@@ -72,7 +72,7 @@ namespace eml::dl{
             explicit conv_divider(int64_t _d) :dv{uint32_t(_d)}, d{int32_t(_d)} {}
 
             int32_t div(int32_t _n) const { return int32_t(dv.div(uint32_t(_n))); }
-        };//----
+        };//[]
 
         template<> struct conv_divider<false>
         {
@@ -82,7 +82,7 @@ namespace eml::dl{
             explicit conv_divider(int64_t _d) :d{_d} {}
 
             int64_t div(int64_t _n) const { return _n / d; }
-        };//----
+        };//[]
 
 
         /// the geometry as it goes into the kernels: integers of the index type I and the dividers
@@ -101,7 +101,7 @@ namespace eml::dl{
                 ,by_c{_g.c}, by_h{_g.h}, by_w{_g.w}, by_kh{_g.kh}, by_kw{_g.kw}
                 ,by_oh{_g.oh}, by_ow{_g.ow}, by_cols{_g.c * _g.kh * _g.kw}, by_stride{_g.stride}
             {}//()
-        };//----
+        };//[]
 
 
         /// 32-bit indexing is enough: every index and every intermediate value below 2^31
@@ -115,7 +115,7 @@ namespace eml::dl{
                    _g.oh > 0 && _g.ow > 0 && _g.h > 0 && _g.w > 0;
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -208,8 +208,8 @@ namespace eml::dl{
                         const I row = (ni * g.oh + oy) * g.ow + ox;
                         const I col = (ci * g.kh + ky) * g.kw + kx;
                         acc += src[row * g.cols + col];
-                    }
-                }
+                    }//--
+                }//-
                 o[k] = acc;
             });
         };
@@ -267,8 +267,8 @@ namespace eml::dl{
                             best = v;
                             best_i = iy * g.w + ix;
                         }
-                    }
-                }
+                    }//--
+                }//-
                 o[k] = best;
                 idx[k] = int64_t(best_i);
             });
@@ -326,8 +326,8 @@ namespace eml::dl{
                         const I o_i = oy * g.ow + ox;
                         if (ip[o_i] == int64_t(pos))
                             acc += gp[o_i];
-                    }
-                }
+                    }//--
+                }//-
                 o[k] = acc;
             });
         };
@@ -340,6 +340,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_CONV_OPS_H

@@ -38,7 +38,7 @@ namespace eml::dl{
             thread_local bool on = true;
             return on;
         }//()
-    }//detail
+    }//{}
 
     /// false inside a no_grad_guard: the operations do not build the graph
     inline bool is_grad_enabled() { return detail::grad_mode(); }
@@ -56,7 +56,7 @@ namespace eml::dl{
 
     private:
         bool m_prev;
-    };//----
+    };//[]
 
 
 
@@ -83,7 +83,7 @@ namespace eml::dl{
         uint64_t                        visit = 0;          ///< mark of the last backward() that reached it
 
         bool is_leaf() const { return !backward; }
-    };//----
+    };//[]
 
 
     namespace detail{
@@ -103,7 +103,7 @@ namespace eml::dl{
             return a;
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -195,7 +195,7 @@ namespace eml::dl{
         }//()
 
         ref_ptr<node_t> m_node;
-    };//----
+    };//[]
 
 
 
@@ -274,7 +274,7 @@ namespace eml::dl{
                 _n.grad = _n.grad + _g;
         }//()
 
-    }//detail
+    }//{}
 
 
     template<typename T>
@@ -306,7 +306,7 @@ namespace eml::dl{
                 order.push_expand(std::move(f.node));
                 stack.pop();
             }
-        }
+        }//-
 
         // order has the parents before the children: from the end to the start
         detail::accumulate(*root, _grad);
@@ -339,7 +339,7 @@ namespace eml::dl{
             n->backward = nullptr;
             n->parents.clear();
             n->requires_grad = false;
-        }
+        }//-
     }//()
 
 
@@ -784,7 +784,7 @@ namespace eml::dl{
             EML_DL_CHECK(vs == s, "cat: shape %s and %s", EML_SHAPE(v.shape()), EML_SHAPE(_vars[0].shape()));
             sizes.push(v.size(d));
             total += v.size(d);
-        }
+        }//-
         s[size_t(d)] = total;
 
         tensor<T> out = tensor<T>::empty(s, _vars[0].ctx());
@@ -792,7 +792,7 @@ namespace eml::dl{
         for (size_t i = 0; i < _vars.size(); ++i) {
             out.narrow(d, start, sizes[i]).copy_(_vars[i].value());
             start += sizes[i];
-        }
+        }//-
 
         return detail::make_op_n(out, _vars, "cat",
             [=](const tensor<T> &g, const bool *need){
@@ -801,7 +801,7 @@ namespace eml::dl{
                 for (size_t i = 0; i < sizes.size(); ++i) {
                     gs.push(need[i] ? g.narrow(d, st, sizes[i]).contiguous() : tensor<T>{});
                     st += sizes[i];
-                }
+                }//-
                 return gs;
             });
     }//()
@@ -890,6 +890,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_AUTOGRAD_H

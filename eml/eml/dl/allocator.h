@@ -61,7 +61,7 @@ namespace eml::dl{
             program_exiting().store(true);
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -76,7 +76,7 @@ namespace eml::dl{
         size_t bytes_cached       = 0;  ///< bytes freed by the tensors, kept for reuse
         size_t device_allocations = 0;  ///< real calls to sycl::malloc_device
         size_t cache_hits         = 0;  ///< allocations served by the cache
-    };//----
+    };//[]
 
 
 
@@ -229,7 +229,7 @@ namespace eml::dl{
                     if (ex.code() != sycl::errc::memory_allocation)
                         EML_DL_FAIL("caching_allocator: SYCL error: %s", ex.what());
                 }
-            }
+            }//-
         }//()
 
         void* device_alloc(size_t _size)
@@ -264,7 +264,7 @@ namespace eml::dl{
                 for (void *p : list)
                     sycl::free(p, m_queue);
                 list.clear();
-            }
+            }//-
             m_stats.bytes_cached = 0;
         }//()
 
@@ -275,10 +275,10 @@ namespace eml::dl{
         array_t<array_t<void*>>         m_free;     ///< size class -> freed blocks
         allocator_stats                 m_stats;
         bool                            m_exit_registered = false;
-    };//----
+    };//[]
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_ALLOCATOR_H

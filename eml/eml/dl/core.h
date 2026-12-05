@@ -60,9 +60,9 @@ namespace eml::dl{
             std::abort();
         }//()
 
-    }//detail
+    }//{}
 
-}//eml::dl
+}//{}
 
 
 /// aborts with a printf-style message when the condition is false (also in Release)
@@ -101,7 +101,7 @@ namespace eml::dl{
     private:
         template<typename> friend class ref_ptr;
         mutable std::atomic<int32_t> m_refs{0};
-    };//----
+    };//[]
 
 
     /// shared ownership of a T derived from ref_counted; the object is deleted as T
@@ -173,7 +173,7 @@ namespace eml::dl{
         }//()
 
         T *m_p = nullptr;
-    };//----
+    };//[]
 
 
     template<typename T, typename... Args> ref_ptr<T> make_ref(Args&&... _args)
@@ -231,7 +231,7 @@ namespace eml::dl{
         {
             virtual ~base() = default;
             virtual R call(Args... _args) = 0;
-        };//----
+        };//[]
 
         template<typename F> struct holder final : base
         {
@@ -239,10 +239,10 @@ namespace eml::dl{
             explicit holder(F &&_f) :f{std::move(_f)} {}
             explicit holder(const F &_f) :f{_f} {}
             R call(Args... _args) override { return f(std::forward<Args>(_args)...); }
-        };//----
+        };//[]
 
         base *m_call = nullptr;
-    };//----
+    };//[]
 
 
 
@@ -261,7 +261,7 @@ namespace eml::dl{
             return _x ^ (_x >> 31);
         }//()
 
-    }//detail
+    }//{}
 
 
     /// random numbers on the host
@@ -302,12 +302,12 @@ namespace eml::dl{
                 V t = std::move(_data[i - 1]);
                 _data[i - 1] = std::move(_data[j]);
                 _data[j] = std::move(t);
-            }
+            }//-
         }//()
 
     private:
         uint64_t m_state;
-    };//----
+    };//[]
 
 
 
@@ -376,7 +376,7 @@ namespace eml::dl{
             for (; j > 0 && v < _data[j - 1]; --j)
                 _data[j] = std::move(_data[j - 1]);
             _data[j] = std::move(v);
-        }
+        }//-
     }//()
 
 
@@ -397,7 +397,7 @@ namespace eml::dl{
         {
             std::FILE *f;
             ~file_guard() { if (f) std::fclose(f); }
-        };//----
+        };//[]
 
         /// a problem with a file: prints the reason and returns false
         __attribute__((format(printf, 1, 2)))
@@ -412,7 +412,7 @@ namespace eml::dl{
             return false;
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -506,11 +506,11 @@ namespace eml::dl{
                 char buf[32];
                 std::snprintf(buf, sizeof(buf), i ? ", %lld" : "%lld", (long long)(*this)[i]);
                 s.append(buf);
-            }
+            }//-
             s.append(")");
             return s;
         }//()
-    };//----
+    };//[]
 
 
     /// "(2, 3)": for the error messages, valid until the end of the full expression
@@ -518,6 +518,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_CORE_H

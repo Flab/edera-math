@@ -66,7 +66,7 @@ namespace eml::dl{
         context_ptr m_ctx;
         void*       m_ptr;
         size_t      m_bytes;
-    };//----
+    };//[]
 
 
 
@@ -88,7 +88,7 @@ namespace eml::dl{
                 return T(h >> 11) * T(1.0 / 9007199254740992.0);   // 53 bits
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -333,7 +333,7 @@ namespace eml::dl{
                 } else {
                     known *= _shape[i];
                 }
-            }
+            }//-
             if (infer >= 0 && known != 0)
                 _shape[size_t(infer)] = numel() / known;
 
@@ -383,7 +383,7 @@ namespace eml::dl{
                 used[d] = true;
                 t.m_layout.dims[i]    = m_layout.dims[d];
                 t.m_layout.strides[i] = m_layout.strides[d];
-            }
+            }//-
             return t;
         }//()
 
@@ -424,7 +424,7 @@ namespace eml::dl{
             for (int i = l.rank; i > d; --i) {
                 l.dims[i]    = l.dims[i - 1];
                 l.strides[i] = l.strides[i - 1];
-            }
+            }//-
             l.dims[d]    = 1;
             l.strides[d] = (d < l.rank) ? l.dims[d + 1] * l.strides[d + 1] : 1;
             ++l.rank;
@@ -441,7 +441,7 @@ namespace eml::dl{
             for (int i = d; i < l.rank - 1; ++i) {
                 l.dims[i]    = l.dims[i + 1];
                 l.strides[i] = l.strides[i + 1];
-            }
+            }//-
             --l.rank;
             l.dims[l.rank] = 0;
             l.strides[l.rank] = 0;
@@ -473,7 +473,7 @@ namespace eml::dl{
                 } else {
                     EML_DL_FAIL("expand: %s -> %s", EML_SHAPE(shape()), EML_SHAPE(_shape));
                 }
-            }
+            }//-
             t.m_layout = l;
             return t;
         }//()
@@ -488,7 +488,7 @@ namespace eml::dl{
 
         ref_ptr<storage> m_storage;
         layout           m_layout;
-    };//----
+    };//[]
 
 
 
@@ -512,13 +512,13 @@ namespace eml::dl{
             else
                 std::snprintf(buf, sizeof(buf), i ? " %lld" : "%lld", (long long)v[i]);
             s.append_frw(buf);
-        }
+        }//-
         s.append_frw("]");
         return s;
     }//()
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_TENSOR_H

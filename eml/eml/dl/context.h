@@ -71,7 +71,7 @@ namespace eml::dl{
                 best_score = s;
                 best = &d;
             }
-        }
+        }//-
 
         EML_DL_CHECK(best != nullptr, "no SYCL GPU with USM device allocations");
         return *best;
@@ -145,14 +145,14 @@ namespace eml::dl{
                 } catch (...) {
                     EML_DL_FAIL("asynchronous SYCL error");
                 }
-            }
+            }//-
         }//()
 
         sycl::queue        m_queue;
         caching_allocator  m_allocator;
         size_t             m_max_group;
         size_t             m_units;
-    };//----
+    };//[]
 
 
     /// the context of select_device(), created at the first call
@@ -164,6 +164,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_CONTEXT_H

@@ -46,7 +46,7 @@ template<typename F> static double best_of(int _rounds, int _reps, F _f)
             _f();
         ctx->wait();
         best = min_of(best, (now() - t0) / _reps);
-    }
+    }//-
     return best;
 }//()
 
@@ -73,7 +73,7 @@ static void bench_launch()
         default_context()->wait();
         host = min_of(host, (t1 - t0) / n);
         all  = min_of(all, (now() - t0) / n);
-    }
+    }//-
     std::printf("host submit %6.2f us, until done %6.2f us per kernel\n", host * 1e6, all * 1e6);
 }//()
 
@@ -95,7 +95,7 @@ static void bench_matmul()
         const double flops = 2.0 * double(M) * double(N) * double(K);
         std::printf("%5lld x %5lld x %5lld   %9.1f us  %5.2f TFLOPS   B transposed %9.1f us  %5.2f TFLOPS\n",
                     (long long)M, (long long)K, (long long)N, t * 1e6, flops / t * 1e-12, tt * 1e6, flops / tt * 1e-12);
-    }
+    }//-
 }//()
 
 
@@ -114,7 +114,7 @@ static void bench_broadcast()
         const double t_t = best_of(5, 100, [&]{ tensorf y = x.t() * 2.f; });
         std::printf("%4lld x %4lld   contiguous %7.1f us   + bias row %7.1f us (%4.0f GB/s)   + column %7.1f us   transposed %7.1f us\n",
                     (long long)n, (long long)n, t_c * 1e6, t_b * 1e6, bytes / t_b * 1e-9, t_k * 1e6, t_t * 1e6);
-    }
+    }//-
 }//()
 
 
@@ -136,7 +136,7 @@ static void bench_optim()
             opt.step();
         });
         std::printf("%4lld parameters of %6lld   step %7.1f us\n", (long long)P, (long long)n, t * 1e6);
-    }
+    }//-
 }//()
 
 
@@ -159,7 +159,7 @@ template<typename F> static void report_steps(const char *_title, int _steps, F 
             for (int k = 0; k < 4; ++k)
                 ph_best[k] = ph[k] / _steps;
         }
-    }
+    }//-
     std::printf("\n== %s, %d steps\n", _title, _steps);
     std::printf("step              %8.3f ms\n", best * 1e3);
     std::printf("  forward  (host) %8.3f ms\n", ph_best[0] * 1e3);
@@ -222,7 +222,7 @@ static void bench_mlp()
         string_t title = format("mlp: batch %lld, %lld-%lld-%lld-%lld", (long long)batch, (long long)in,
                                 (long long)hidden, (long long)hidden, (long long)classes);
         report_steps(title.c_str(), steps[c], [&](double *_ph){ train_step(net, opt, x, y, _ph); });
-    }
+    }//-
 }//()
 
 
@@ -271,7 +271,7 @@ int main(int _argc, char **_argv)
             std::fprintf(stderr, "unknown section '%s'; sections: launch matmul broadcast optim mlp conv\n", _argv[a]);
             return 1;
         }
-    }
+    }//-
 
     std::printf("device: %s\n", default_context()->name().c_str());
     for (const section &s : sections) {
@@ -280,6 +280,6 @@ int main(int _argc, char **_argv)
             chosen |= std::strcmp(_argv[a], s.name) == 0;
         if (chosen)
             s.run();
-    }
+    }//-
     return 0;
 }//()

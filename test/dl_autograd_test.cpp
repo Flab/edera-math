@@ -48,14 +48,14 @@ protected:
                         if (j == k)
                             v[i] += _delta;
                         vs.emplace_back(from(v, _inputs[j].shape));
-                    }
+                    }//---
                     return double(scalar_of(_f(vs)).item());
                 };
                 double numeric = (eval(_eps) - eval(-_eps)) / (2.0 * double(_eps));
                 EXPECT_NEAR(analytic[i], numeric, _tol + 2e-2 * std::abs(numeric))
                     << "input " << k << " element " << i;
-            }
-        }
+            }//--
+        }//-
     }//()
 
     static std::vector<float> values(size_t _n, float _lo, float _hi, unsigned _seed = 7)
@@ -65,10 +65,10 @@ protected:
         for (float &x : v) {
             s = s * 6364136223846793005ull + 1442695040888963407ull;
             x = _lo + (_hi - _lo) * float(s >> 40) / float(1 << 24);
-        }
+        }//-
         return v;
     }//()
-};
+};//[]
 EML_DL_DEVICE_TESTS(dl_autograd);
 
 
@@ -319,7 +319,7 @@ TEST_P(dl_autograd, dropout)
     for (float v : h) {
         EXPECT_TRUE(v == 0.f || std::abs(v - 1.f / 0.75f) < 1e-5f);
         zeros += v == 0.f;
-    }
+    }//-
     EXPECT_GT(zeros, 180);
     EXPECT_LT(zeros, 320);
 

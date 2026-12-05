@@ -184,7 +184,7 @@ TEST_P(dl_nn, sgd_step)
         om.zero_grad();
         sum(m * 1.f).backward();           // g = 1
         om.step();
-    }
+    }//-
     EXPECT_VALUES_NEAR(m.value(), (std::vector<float>{1 - 0.1f - 0.19f}), 1e-6f);
 
     EXPECT_EML_DEATH(SGD<float>({varf{from({1}, {1})}}, 0.1f));
@@ -255,7 +255,7 @@ TEST_P(dl_nn, optimizer_buffer)
     for (int i = 0; i < 40; ++i) {
         many.emplace_back(tensorf::full({int64_t(i % 5 + 1)}, float(i), ctx), true);
         list.push_expand(many.back());
-    }
+    }//-
     Adam<float> adam{list, 0.01f};
     varf total = sum(many[0]);
     for (int i = 1; i < 40; ++i)
@@ -266,7 +266,7 @@ TEST_P(dl_nn, optimizer_buffer)
         SCOPED_TRACE(i);
         float want = float(i) + (i % 2 || i == 0 ? -0.01f : 0.01f);
         EXPECT_VALUES_NEAR(many[i].value(), std::vector<float>(size_t(i % 5 + 1), want), 1e-5f);
-    }
+    }//-
 
     // no parameters: nothing to do
     SGD<float> none{array_t<varf>{}, 0.1f};
@@ -304,7 +304,7 @@ TEST_P(dl_nn, linear_regression_sgd)
         lv.backward();
         opt.step();
         loss = lv.item();
-    }
+    }//-
     EXPECT_LT(loss, 1e-6f);
     EXPECT_VALUES_NEAR(l.weight.value(), (std::vector<float>{2, -3}), 1e-3f);
     EXPECT_VALUES_NEAR(l.bias.value(), (std::vector<float>{1}), 1e-3f);
@@ -326,7 +326,7 @@ TEST_P(dl_nn, mlp_learns_xor)
         opt.zero_grad();
         cross_entropy(net(varf{x}), t).backward();
         opt.step();
-    }
+    }//-
     no_grad_guard ng;
     auto pred = argmax(net(varf{x}).value(), 1).to_host();
     EXPECT_EQ(pred, (std::vector<int64_t>{0, 1, 1, 0}));
@@ -344,7 +344,7 @@ TEST_P(dl_nn, cnn_learns_bars)
         lab[size_t(i)] = i % 2;
         for (int k = 0; k < 8; ++k)
             img[size_t(i) * 64 + size_t(i % 2 ? k * 8 + pos : pos * 8 + k)] = 1.f;
-    }
+    }//-
     tensorf x = from(img, {n, 1, 8, 8});
     tensor<int64_t> t = from_t(lab, {n});
 
@@ -362,7 +362,7 @@ TEST_P(dl_nn, cnn_learns_bars)
         opt.zero_grad();
         cross_entropy(net(varf{x}), t).backward();
         opt.step();
-    }
+    }//-
 
     net.eval();
     no_grad_guard ng;

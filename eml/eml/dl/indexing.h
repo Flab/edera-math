@@ -53,7 +53,7 @@ namespace eml::dl{
                 l.dims[d]    = _shape[size_t(d)];
                 l.strides[d] = s;
                 s *= _shape[size_t(d)];
-            }
+            }//-
             return l;
         }//()
 
@@ -74,7 +74,7 @@ namespace eml::dl{
                 if (dims[d] != 1 && strides[d] != s)
                     return false;
                 s *= dims[d];
-            }
+            }//-
             return true;
         }//()
 
@@ -92,10 +92,10 @@ namespace eml::dl{
             for (int d = rank - 1; d >= 0; --d) {
                 off += (_i % dims[d]) * strides[d];
                 _i  /=  dims[d];
-            }
+            }//-
             return off;
         }//()
-    };//----
+    };//[]
 
 
 
@@ -130,14 +130,14 @@ namespace eml::dl{
                 uint32_t t = uint32_t((uint64_t(_n) * m) >> 32);
                 return uint32_t((uint64_t(t) + _n) >> s);
             }//()
-        };//----
+        };//[]
 
 
         /// positions in memory of the same element in N tensors
         template<int N> struct offsets
         {
             int64_t v[N];
-        };//----
+        };//[]
 
 
         /// N tensors with the same dimensions (the operands, already expanded to the shape of the result)
@@ -168,7 +168,7 @@ namespace eml::dl{
                         for (int k = 0; k < N; ++k)
                             o.v[k] += r * strides[k][d];
                         _i = q;
-                    }
+                    }//-
                     for (int k = 0; k < N; ++k)
                         o.v[k] += int64_t(_i) * strides[k][R - 1];
                 } else {
@@ -181,7 +181,7 @@ namespace eml::dl{
                         for (int k = 0; k < N; ++k)
                             o.v[k] += r * strides[k][d];
                         _i = q;
-                    }
+                    }//-
                 }
                 return o;
             }//()
@@ -200,10 +200,10 @@ namespace eml::dl{
                     for (int k = 0; k < N; ++k)
                         o.v[k] += r * strides[k][d];
                     _i /= sizes[d];
-                }
+                }//-
                 return o;
             }//()
-        };//----
+        };//[]
 
 
         /// the plan for N layouts with the same dimensions. two next dimensions become one when, for every
@@ -217,7 +217,7 @@ namespace eml::dl{
                 for (int d = 0; d < l0.rank; ++d)
                     EML_DL_CHECK(_ls[k]->dims[d] == l0.dims[d], "strided indexing: different dimensions");
                 p.starts[k] = _ls[k]->offset;
-            }
+            }//-
 
             int r = 0;
             for (int d = l0.rank - 1; d >= 0; --d) {
@@ -236,7 +236,7 @@ namespace eml::dl{
                         p.strides[k][r] = _ls[k]->strides[d];
                     ++r;
                 }
-            }
+            }//-
             if (r == 0) {                       // one element (or none)
                 p.sizes[0] = 1;
                 r = 1;
@@ -270,10 +270,10 @@ namespace eml::dl{
             }
         }//()
 
-    }//detail
+    }//{}
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_INDEXING_H

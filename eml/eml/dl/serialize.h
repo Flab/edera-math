@@ -36,7 +36,7 @@ namespace eml::dl{
         uint8_t          elem_size = 4;
         shape_t          shape;
         array_t<uint8_t> bytes;
-    };//----
+    };//[]
 
 
     namespace detail{
@@ -71,7 +71,7 @@ namespace eml::dl{
         {
             string_t  name;
             tensor<T> value;
-        };//----
+        };//[]
 
         template<typename T> array_t<named_tensor<T>> all_tensors(const module<T> &_m)
         {
@@ -85,7 +85,7 @@ namespace eml::dl{
             return all;
         }//()
 
-    }//detail
+    }//{}
 
 
     /// writes the parameters and the buffers of the module
@@ -145,14 +145,14 @@ namespace eml::dl{
                     return detail::io_error("load: negative dimension in %s", _path);
                 t.shape.push_back(dim);
                 n *= dim;
-            }
+            }//--
 
             const size_t bytes = size_t(n) * t.elem_size;
             t.bytes = filled_array<uint8_t>(bytes);
             if (bytes > 0 && std::fread(t.bytes.data(), 1, bytes, g.f) != bytes)
                 return detail::io_error("load: %s is truncated", _path);
             _out.push(std::move(t));
-        }
+        }//-
         return true;
     }//()
 
@@ -189,7 +189,7 @@ namespace eml::dl{
                 return detail::io_error("load: %s is %s in the file and %s in the module",
                                         name.c_str(), EML_SHAPE(s->shape), EML_SHAPE(t.shape()));
             ++used;
-        }
+        }//-
         if (_strict && used != file.size())
             return detail::io_error("load: %s has values that the module does not have", _path);
 
@@ -205,6 +205,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_SERIALIZE_H

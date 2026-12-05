@@ -45,9 +45,9 @@ namespace eml::dl{
             const T *grad;
             int64_t  offset;        ///< of the parameter in the buffers of the optimizer
             int64_t  start;         ///< the elements of the parameters before it in the table
-        };//----
+        };//[]
 
-    }//detail
+    }//{}
 
 
     template<typename T>
@@ -66,7 +66,7 @@ namespace eml::dl{
                     seen |= q.node() == p.node();
                 if (!seen)
                     m_params.push_expand(p);
-            }
+            }//-
             build_buffer();
         }//()
 
@@ -112,7 +112,7 @@ namespace eml::dl{
         {
             int64_t offset;
             int64_t numel;
-        };//----
+        };//[]
 
         /// a buffer of zeros with the layout of the parameters, for a state (moments, velocity)
         tensor<T> make_state() const
@@ -150,7 +150,7 @@ namespace eml::dl{
                 keep.push_expand(g0.is_contiguous() ? g0 : g0.contiguous());
                 tab.push_expand(entry{keep[keep.size() - 1].data(), m_slots[i].offset, total});
                 total += m_slots[i].numel;
-            }
+            }//-
             if (total == 0)
                 return;
 
@@ -166,7 +166,7 @@ namespace eml::dl{
                         lo = mid;
                     else
                         hi = mid - 1;
-                }
+                }//-
                 const int64_t local = j - t[lo].start;
                 _f(t[lo].offset + local, t[lo].grad[local]);
             });
@@ -197,7 +197,7 @@ namespace eml::dl{
             for (const var<T> &p : m_params) {
                 m_slots.push(slot{total, p.value().numel()});
                 total += aligned(p.value().numel());
-            }
+            }//-
             if (m_params.size() == 0)
                 return;
             m_buffer = tensor<T>::zeros({total}, m_params[0].value().ctx());
@@ -231,7 +231,7 @@ namespace eml::dl{
                 if (m_slots[i].numel > 0 && m_params[i].value().data() != m_buffer.data() + m_slots[i].offset)
                     rebind(i);
         }//()
-    };//----
+    };//[]
 
 
 
@@ -287,7 +287,7 @@ namespace eml::dl{
         T                      m_weight_decay;
         bool                   m_nesterov;
         tensor<T>              m_velocity;             ///< with the layout of the parameter buffer
-    };//----
+    };//[]
 
 
 
@@ -348,7 +348,7 @@ namespace eml::dl{
         bool                   m_decoupled;
         int64_t                m_t = 0;
         tensor<T>              m_m, m_v;               ///< with the layout of the parameter buffer
-    };//----
+    };//[]
 
 
 
@@ -366,7 +366,7 @@ namespace eml::dl{
             if (p.grad().defined()) {
                 const tensor<T> &g = p.grad();
                 total += double(sum(g * g).item());
-            }
+            }//-
         T norm = T(std::sqrt(total));
         if (norm > _max_norm && norm > T(0)) {
             T s = _max_norm / norm;
@@ -386,6 +386,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_OPTIM_H

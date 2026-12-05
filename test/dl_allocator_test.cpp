@@ -103,7 +103,7 @@ TEST_P(dl_allocator_device, alignment)
         void *p = a.allocate(b);
         EXPECT_EQ(reinterpret_cast<uintptr_t>(p) % caching_allocator::alignment, 0u);
         a.deallocate(p, b);
-    }
+    }//-
 }//()
 
 
@@ -135,7 +135,7 @@ TEST_P(dl_allocator_device, reuse_is_ordered)
     for (int i = 0; i < 20; ++i) {
         tensorf tmp = tensorf::full({1 << 16}, float(i), ctx) * 3.f;   // freed at the end of the iteration
         keep = tmp + 1.f;
-    }
+    }//-
     auto v = keep.to_host();
     for (float f : v)
         ASSERT_EQ(f, 58.f);

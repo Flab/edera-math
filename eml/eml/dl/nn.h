@@ -33,7 +33,7 @@ namespace eml::dl{
             static uint64_t counter = 0x5EED0000ull;
             return counter;
         }//()
-    }//detail
+    }//{}
 
     /// the layers created without a seed take the next number from here: after manual_seed(s)
     /// the same code creates the same weights
@@ -83,7 +83,7 @@ namespace eml::dl{
             return tensor<T>::normal(_shape, T(0), s, _seed, _ctx);
         }//()
 
-    }//init
+    }//{}
 
 
 
@@ -97,14 +97,14 @@ namespace eml::dl{
     {
         string_t name;
         var<T>   value;
-    };//----
+    };//[]
 
     /// a buffer (state without gradient) with its name ("1.running_mean")
     template<typename T> struct named_buffer
     {
         string_t  name;
         tensor<T> value;
-    };//----
+    };//[]
 
 
     namespace detail{
@@ -115,7 +115,7 @@ namespace eml::dl{
             s.append_frw(_name);
             return s;
         }//()
-    }//detail
+    }//{}
 
 
     template<typename T>
@@ -189,7 +189,7 @@ namespace eml::dl{
 
     protected:
         bool m_training = true;
-    };//----
+    };//[]
 
 
     template<typename T> using module_ptr = ref_ptr<module<T>>;
@@ -210,20 +210,20 @@ namespace eml::dl{
         T slope;
         explicit LeakyReLU(T _slope = T(0.01)) :slope{_slope} {}
         var<T> forward(const var<T> &_x) override { return leaky_relu(_x, slope); }
-    };//----
+    };//[]
 
     template<typename T> struct Softmax : module<T>
     {
         int dim;
         explicit Softmax(int _dim = -1) :dim{_dim} {}
         var<T> forward(const var<T> &_x) override { return softmax(_x, dim); }
-    };//----
+    };//[]
 
     /// (N, ...) -> (N, rest)
     template<typename T> struct Flatten : module<T>
     {
         var<T> forward(const var<T> &_x) override { return flatten(_x, 1); }
-    };//----
+    };//[]
 
 
 
@@ -261,7 +261,7 @@ namespace eml::dl{
             if (bias.defined())
                 _params.push_expand(named_param<T>{detail::join(_prefix, "bias"), bias});
         }//()
-    };//----
+    };//[]
 
 
 
@@ -302,7 +302,7 @@ namespace eml::dl{
             if (bias.defined())
                 _params.push_expand(named_param<T>{detail::join(_prefix, "bias"), bias});
         }//()
-    };//----
+    };//[]
 
 
 
@@ -317,13 +317,13 @@ namespace eml::dl{
         explicit MaxPool2d(int64_t _kernel, int64_t _stride = 0, int64_t _padding = 0)
             :kernel{_kernel}, stride{_stride}, padding{_padding} {}
         var<T> forward(const var<T> &_x) override { return max_pool2d(_x, kernel, stride, padding); }
-    };//----
+    };//[]
 
     /// (N, C, H, W) -> (N, C)
     template<typename T> struct GlobalAvgPool2d : module<T>
     {
         var<T> forward(const var<T> &_x) override { return global_avg_pool2d(_x); }
-    };//----
+    };//[]
 
 
 
@@ -349,7 +349,7 @@ namespace eml::dl{
     private:
         uint64_t m_seed;
         uint64_t m_step = 0;
-    };//----
+    };//[]
 
 
 
@@ -423,7 +423,7 @@ namespace eml::dl{
             _buffers.push_expand(named_buffer<T>{detail::join(_prefix, "running_mean"), running_mean});
             _buffers.push_expand(named_buffer<T>{detail::join(_prefix, "running_var"), running_var});
         }//()
-    };//----
+    };//[]
 
 
 
@@ -487,15 +487,15 @@ namespace eml::dl{
                 char idx[32];
                 std::snprintf(idx, sizeof(idx), "%zu.", i);
                 m_modules[i]->collect(detail::join(_prefix, idx), _params, _buffers);
-            }
+            }//-
         }//()
 
     private:
         array_t<module_ptr<T>> m_modules;
-    };//----
+    };//[]
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_NN_H

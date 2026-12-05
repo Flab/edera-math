@@ -35,7 +35,7 @@ namespace edera {
 
     template<typename T, size_t A> bool operator !=(const darray<T, A> &_a, const darray<T, A> &_b) { return !(_a == _b); }
 
-}//edera
+}//{}
 
 
 namespace eml_dl_test {
@@ -91,7 +91,7 @@ namespace eml_dl_test {
         {
             return tensor<T>::from_host(_v.data(), _v.size(), _s, ctx);
         }//()
-    };
+    };//[]
 
 }//{}
 

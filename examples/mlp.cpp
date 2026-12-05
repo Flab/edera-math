@@ -44,7 +44,7 @@ static dataset<float> make_spirals(int _per_class, uint64_t _seed)
             d.features.push(r * std::cos(a));
             d.features.push(r * std::sin(a));
             d.labels.push(c);
-        }
+        }//-
     return d;
 }//()
 
@@ -61,7 +61,7 @@ static float accuracy(Sequential<float> &_net, const dataset<float> &_data)
         array_t<int64_t> y = b.y.to_host();
         for (size_t i = 0; i < y.size(); ++i)
             right += pred[i] == y[i];
-    }
+    }//-
     _net.train();
     return float(right) / float(_data.size());
 }//()
@@ -98,11 +98,11 @@ int main()
             opt.step();
             total += loss.item();
             ++batches;
-        }
+        }//--
         if (epoch % 5 == 0)
             std::printf("epoch %2d  loss %.4f  train accuracy %.3f  test accuracy %.3f\n",
                         epoch, double(total / float(batches)), double(accuracy(net, train)), double(accuracy(net, test)));
-    }
+    }//-
     double secs = now() - start;
     std::printf("training time: %.2f s\n", secs);
 

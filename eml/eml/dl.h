@@ -26,6 +26,6 @@ namespace eml::dl{
     using tensord = tensor<double>;
     using varf    = var<float>;
     using vard    = var<double>;
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_H

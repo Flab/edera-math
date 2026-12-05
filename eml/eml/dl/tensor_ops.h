@@ -32,7 +32,7 @@ namespace eml::dl{
             EML_DL_CHECK(da == db || da == 1 || db == 1, "shapes %s and %s cannot be broadcast",
                          EML_SHAPE(_a), EML_SHAPE(_b));
             out.push_back(da == 1 ? db : da);
-        }
+        }//-
         return out;
     }//()
 
@@ -44,7 +44,7 @@ namespace eml::dl{
             EML_DL_CHECK(_a.ctx() == _b.ctx(), "tensors on different contexts, use to()");
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -236,9 +236,9 @@ namespace eml::dl{
                     if (i < _dim)       outer *= _shape[size_t(i)];
                     else if (i > _dim)  inner *= _shape[size_t(i)];
                     else                size   = _shape[size_t(i)];
-                }
+                }//-
             }//()
-        };//----
+        };//[]
 
 
         inline shape_t reduced_shape(shape_t _shape, int _dim, bool _keepdim)
@@ -277,7 +277,7 @@ namespace eml::dl{
             return out;
         }//()
 
-    }//detail
+    }//{}
 
 
     template<typename T> tensor<T> sum(const tensor<T> &_a)
@@ -394,7 +394,7 @@ namespace eml::dl{
             return out;
         }//()
 
-    }//detail
+    }//{}
 
     template<typename T> tensor<T> softmax    (const tensor<T> &_a, int _dim = -1) { return detail::softmax_impl(_a, _dim, false); }
     template<typename T> tensor<T> log_softmax(const tensor<T> &_a, int _dim = -1) { return detail::softmax_impl(_a, _dim, true); }
@@ -471,7 +471,7 @@ namespace eml::dl{
                         b_in[l]  = col0 + bn[l] < N;
                         a_off[l] = bi * a_bs + (row0 + am[l]) * a_rs + int64_t(ak[l]) * a_cs;
                         b_off[l] = bi * b_bs + int64_t(bk[l]) * b_rs + (col0 + bn[l]) * b_cs;
-                    }
+                    }//-
 
                     T acc[RT][RT];
                     for (int i = 0; i < RT; ++i)
@@ -484,7 +484,7 @@ namespace eml::dl{
                         for (int l = 0; l < LA; ++l) {
                             as[ak[l]][am[l]] = (a_in[l] && k0 + ak[l] < K) ? pa[a_off[l]] : T(0);
                             bs[bk[l]][bn[l]] = (b_in[l] && k0 + bk[l] < K) ? pb[b_off[l]] : T(0);
-                        }
+                        }//--
                         sycl::group_barrier(it.get_group());
 
                         for (int k = 0; k < BK; ++k) {
@@ -496,9 +496,9 @@ namespace eml::dl{
                             for (int i = 0; i < RT; ++i)
                                 for (int j = 0; j < RT; ++j)
                                     acc[i][j] += ra[i] * rb[j];
-                        }
+                        }//--
                         sycl::group_barrier(it.get_group());
-                    }
+                    }//-
 
                     T *ob = o + bi * M * N;
                     for (int i = 0; i < RT; ++i) {
@@ -509,8 +509,8 @@ namespace eml::dl{
                             const int64_t col = col0 + tx + j * TS;
                             if (col < N)
                                 ob[row * N + col] = acc[i][j];
-                        }
-                    }
+                        }//--
+                    }//-
                 });
             });
         }//()
@@ -558,7 +558,7 @@ namespace eml::dl{
                         for (size_t k = 0; k < ts; ++k)
                             acc += as[lr][k] * bs[k][lc];
                         sycl::group_barrier(it.get_group());
-                    }
+                    }//-
 
                     const int64_t row = row0 + int64_t(lr), col = col0 + int64_t(lc);
                     if (row < M && col < N)
@@ -567,7 +567,7 @@ namespace eml::dl{
             });
         }//()
 
-    }//detail
+    }//{}
 
 
     /// (M,K)@(K,N) -> (M,N)  |  (B,M,K)@(B,K,N) -> (B,M,N)  |  (B,M,K)@(K,N) -> (B,M,N)
@@ -643,7 +643,7 @@ namespace eml::dl{
                 continue;
             EML_DL_CHECK(_shape[size_t(d)] == 1, "sum_to: %s -> %s", EML_SHAPE(_g.shape()), EML_SHAPE(_shape));
             r = sum(r, d, true);
-        }
+        }//-
         return r;
     }//()
 
@@ -693,12 +693,12 @@ namespace eml::dl{
             T m = b[i] < T(0) ? -b[i] : b[i];
             if (!(d <= _atol + _rtol * m))
                 return false;
-        }
+        }//-
         return true;
     }//()
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_TENSOR_OPS_H

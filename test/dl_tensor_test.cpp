@@ -56,7 +56,7 @@ TEST(dl_indexing, divider)
     for (int i = 0; i < 2000; ++i) {
         x = x * 6364136223846793005ull + 1442695040888963407ull;
         numerators.push_back(uint32_t(x >> 33));                 // [0, 2^31)
-    }
+    }//-
     for (uint32_t n : {(1u << 31) - 1u, (1u << 31) - 2u, 1u << 30})
         numerators.push_back(n);
 
@@ -64,7 +64,7 @@ TEST(dl_indexing, divider)
         detail::int_divider div{d};
         for (uint32_t n : numerators)
             ASSERT_EQ(div.div(n), n / d) << n << " / " << d;
-    }
+    }//-
 }//()
 
 
@@ -79,7 +79,7 @@ namespace {
             p.dims[d] = _l.dims[k];
             p.strides[d] = _l.strides[k];
             ++d;
-        }
+        }//-
         return p;
     }//()
 
@@ -98,8 +98,8 @@ namespace {
                 if (p.rank == 1) ASSERT_EQ(p.template at<1>(uint32_t(i)).v[k], want);
                 if (p.rank == 2) ASSERT_EQ(p.template at<2>(uint32_t(i)).v[k], want);
                 if (p.rank == 3) ASSERT_EQ(p.template at<3>(uint32_t(i)).v[k], want);
-            }
-        }
+            }//--
+        }//-
     }//()
 
 }//{}
@@ -317,7 +317,7 @@ TEST_P(dl_tensor, strided_kernels)
             want.push_back(2.f * x + 1.f);
         EXPECT_VALUES_NEAR(*v * 2.f + 1.f, want, 0.f);             // map on a view
         EXPECT_VALUES_NEAR(v->clone(), eml_dl_test::host(v->contiguous()), 0.f);
-    }
+    }//-
 
     // zip with broadcast on both sides: (5, 1, 4) + (3, 1)
     tensorf x = tensorf::arange(20, ctx).reshape({5, 1, 4});
@@ -352,7 +352,7 @@ TEST_P(dl_tensor, random)
         ASSERT_GE(f, -2.f);
         ASSERT_LT(f, 3.f);
         m += f;
-    }
+    }//-
     EXPECT_NEAR(m / double(v.size()), 0.5, 0.02);
 
     // same seed, same values; different seed, different values
@@ -362,7 +362,7 @@ TEST_P(dl_tensor, random)
     tensorf n = tensorf::normal({100000}, 1.f, 2.f, 7, ctx);
     auto nv = n.to_host();
     double mean = 0, var = 0;
-    for (float f : nv) { ASSERT_TRUE(std::isfinite(f)); mean += f; }
+    for (float f : nv) { ASSERT_TRUE(std::isfinite(f)); mean += f; }//-
     mean /= double(nv.size());
     for (float f : nv) var += (f - mean) * (f - mean);
     var /= double(nv.size());
@@ -384,7 +384,7 @@ TEST_P(dl_tensor, between_devices)
         EXPECT_EQ(b.to_host(), (std::vector<float>{1, 2, 3}));
         if (other != ctx)
             EXPECT_EML_DEATH(a + b);
-    }
+    }//-
 }//()
 
 

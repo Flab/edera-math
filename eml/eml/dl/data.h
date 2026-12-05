@@ -73,7 +73,7 @@ namespace eml::dl{
                     d.features.push(features[size_t(i * fs + j)]);
                 for (int64_t j = 0; j < ls; ++j)
                     d.labels.push(labels[size_t(i * ls + j)]);
-            }
+            }//-
             return d;
         }//()
 
@@ -107,18 +107,18 @@ namespace eml::dl{
                 for (int64_t j = 0; j < fs; ++j) {
                     T d = features[size_t(i * fs + j)] - mu[size_t(j)];
                     sd[size_t(j)] += d * d;
-                }
+                }//-
             for (T &s : sd) {
                 s = T(std::sqrt(double(s) / double(max_of<int64_t>(n, 1))));
                 if (s == T(0))
                     s = T(1);
-            }
+            }//-
             for (int64_t i = 0; i < n; ++i)
                 for (int64_t j = 0; j < fs; ++j)
                     features[size_t(i * fs + j)] = (features[size_t(i * fs + j)] - mu[size_t(j)]) / sd[size_t(j)];
             return {std::move(mu), std::move(sd)};
         }//()
-    };//----
+    };//[]
 
 
 
@@ -132,7 +132,7 @@ namespace eml::dl{
     {
         tensor<T> x;        ///< (B, sample shape...)
         tensor<L> y;        ///< (B, label shape...)
-    };//----
+    };//[]
 
 
     /// for (auto b : loader) { ... b.x, b.y ... }   one pass is one epoch
@@ -171,7 +171,7 @@ namespace eml::dl{
                 int64_t s = m_order.empty() ? st + k : m_order[size_t(st + k)];
                 std::memcpy(x.data() + k * fs, m_data->features.data() + s * fs, size_t(fs) * sizeof(T));
                 std::memcpy(y.data() + k * ls, m_data->labels.data()   + s * ls, size_t(ls) * sizeof(L));
-            }
+            }//-
 
             shape_t xs{b}, ys{b};
             return {tensor<T>::from_host(x.data(), x.size(), xs.concat(m_data->sample_shape), m_ctx),
@@ -202,7 +202,7 @@ namespace eml::dl{
         private:
             data_loader *m_l;
             int64_t      m_i;
-        };//----
+        };//[]
 
         iterator begin() { new_epoch(); return {this, 0}; }
         iterator end()   { return {this, size()}; }
@@ -216,7 +216,7 @@ namespace eml::dl{
         context_ptr          m_ctx;
         array_t<int64_t>     m_order;
         int64_t              m_epoch = 0;
-    };//----
+    };//[]
 
 
 
@@ -244,7 +244,7 @@ namespace eml::dl{
                 _line.append_frw(buf);
                 if (end)
                     break;
-            }
+            }//-
             return any;
         }//()
 
@@ -256,7 +256,7 @@ namespace eml::dl{
             return true;
         }//()
 
-    }//detail
+    }//{}
 
 
 
@@ -301,7 +301,7 @@ namespace eml::dl{
                 if (*end == '\0')
                     break;
                 p = end + 1;
-            }
+            }//--
 
             if (cols == 0)
                 cols = v.size();
@@ -315,8 +315,8 @@ namespace eml::dl{
                     d.labels.push_expand(L(v[c]));
                 else
                     d.features.push_expand(T(v[c]));
-            }
-        }
+            }//--
+        }//-
         d.sample_shape = shape_t{int64_t(cols > 0 ? cols - 1 : 0)};
         d.label_shape  = shape_t{};
         _out = std::move(d);
@@ -341,7 +341,7 @@ namespace eml::dl{
             return true;
         }//()
 
-    }//detail
+    }//{}
 
 
     /// an IDX file of unsigned bytes: the values and the shape
@@ -365,7 +365,7 @@ namespace eml::dl{
                 return detail::io_error("read_idx: %s is truncated", _path);
             _shape.push_back(int64_t(d));
             n *= int64_t(d);
-        }
+        }//-
         _values = filled_array<uint8_t>(size_t(n));
         if (n > 0 && std::fread(_values.data(), 1, size_t(n), g.f) != size_t(n))
             return detail::io_error("read_idx: %s is truncated", _path);
@@ -399,6 +399,6 @@ namespace eml::dl{
 
 
 
-}//eml::dl
+}//{}
 
 #endif //EDERA_MATH_DL_DATA_H

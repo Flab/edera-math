@@ -193,8 +193,8 @@ namespace {
                 for (int64_t j = 0; j < N; ++j)
                     c[size_t(i * N + j)] += a[size_t(i * K + k)] * b[size_t(k * N + j)];
         return c;
-    }
-}
+    }//()
+}//{}
 
 
 TEST_P(dl_ops, matmul)
@@ -250,7 +250,7 @@ TEST_P(dl_ops, matmul_batch)
         auto xi = x.select(0, i).to_host();
         EXPECT_VALUES_NEAR(xy.select(0, i), matmul_host(xi, y.select(0, i).to_host(), M, K, N), 1e-4f);
         EXPECT_VALUES_NEAR(xw.select(0, i), matmul_host(xi, w.to_host(), M, K, N), 1e-4f);
-    }
+    }//-
 
     EXPECT_EML_DEATH(matmul(x, tensorf::zeros({2, K, N}, ctx)));
 
@@ -265,7 +265,7 @@ TEST_P(dl_ops, matmul_batch)
             auto pi = pt.select(0, i).t().to_host();
             EXPECT_VALUES_NEAR(pq.select(0, i), matmul_host(pi, q.to_host(), M2, K2, N2), 1e-4f);
             EXPECT_VALUES_NEAR(pqt.select(0, i), matmul_host(pi, qt.select(0, i).t().to_host(), M2, K2, N2), 1e-4f);
-        }
+        }//-
     }
 
     // strided inputs, read without a contiguous copy: transposed batches, a narrow, an expanded matrix
@@ -282,7 +282,7 @@ TEST_P(dl_ops, matmul_batch)
         EXPECT_VALUES_NEAR(matmul(a_t, b_t).select(0, i), matmul_host(ai, bi, M, K, N), 1e-4f);
         EXPECT_VALUES_NEAR(matmul(a_t, narrow_w).select(0, i), matmul_host(ai, narrow_w.to_host(), M, K, N), 1e-4f);
         EXPECT_VALUES_NEAR(matmul(same, y).select(0, i), matmul_host(row.select(0, 0).to_host(), y.select(0, i).to_host(), M, K, N), 1e-4f);
-    }
+    }//-
 
     // K == 0: all zeros
     EXPECT_VALUES_NEAR(matmul(tensorf::empty({2, 0}, ctx), tensorf::empty({0, 3}, ctx)), (std::vector<float>(6, 0.f)), 0.f);

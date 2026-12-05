@@ -32,7 +32,7 @@ protected:
     }//()
 
     std::vector<std::string> m_files;
-};
+};//[]
 EML_DL_DEVICE_TESTS(dl_data);
 
 
@@ -182,7 +182,7 @@ TEST_P(dl_data, loader)
         d.features.push_expand(float(i));
         d.features.push_expand(float(-i));
         d.labels.push_expand(i);
-    }
+    }//-
 
     // in order, last batch smaller
     data_loader<float> in_order{d, 4, false, 0, false, ctx};
@@ -195,8 +195,8 @@ TEST_P(dl_data, loader)
         for (size_t k = 0; k < y.size(); ++k) {
             EXPECT_FLOAT_EQ(x[2 * k], float(y[k]));         // the features follow their label
             seen.push_back(y[k]);
-        }
-    }
+        }//--
+    }//-
     EXPECT_EQ(seen, (std::vector<int64_t>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}));
 
     // shuffled: every sample once, another order at every epoch
@@ -213,7 +213,7 @@ TEST_P(dl_data, loader)
         std::sort(s.begin(), s.end());
         EXPECT_TRUE(std::adjacent_find(s.begin(), s.end()) == s.end());
         epochs.push_back(order);
-    }
+    }//-
     EXPECT_NE(epochs[0], epochs[1]);
 
     auto [train, test] = d.split(0.8, 1);
