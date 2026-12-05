@@ -7,7 +7,6 @@
 
 #include "config.h"
 
-#include <algorithm>
 #include <limits>
 #include <cmath>
 
@@ -140,7 +139,7 @@ namespace eml {
 
     template<typename T>
     constexpr T clamp(T val, T lw, T up) {
-        return std::min(up, std::max(lw, val));
+        return (val < lw) ? lw : ((up < val) ? up : val);
     }//()
 
     template<typename T>
@@ -187,8 +186,11 @@ namespace eml {
 //----COMPARE
 //======================================================================================================================
 
-    using std::min;
-    using std::max;
+    template<typename T>
+    constexpr const T& min(const T &a, const T &b) { return (b < a) ? b : a; }
+
+    template<typename T>
+    constexpr const T& max(const T &a, const T &b) { return (a < b) ? b : a; }
 
     using std::isnan;
     using std::isinf;
@@ -202,7 +204,10 @@ namespace eml {
         if constexpr (std::numeric_limits<T>::is_integer) {
             return a == b;
         } else {
-            T scale = std::max({T(1), std::abs(a), std::abs(b)});
+            T aa = std::abs(a), ab = std::abs(b);
+            T scale = T(1);
+            if (scale < aa) scale = aa;
+            if (scale < ab) scale = ab;
             return std::abs(a - b) <= T(4) * std::numeric_limits<T>::epsilon() * scale;
         }
     }//()
@@ -240,8 +245,8 @@ namespace eml {
                 delta = std::sqrt(delta);
                 T r1 = T(0.5) * (-b + delta) / a;
                 T r2 = T(0.5) * (-b - delta) / a;
-                _x1 = std::max(r1, r2);
-                _x2 = std::min(r1, r2);
+                _x1 = (r1 < r2) ? r2 : r1;
+                _x2 = (r1 < r2) ? r1 : r2;
                 return 2;
             }//--
             if (delta < T(0)) {

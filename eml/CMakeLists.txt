@@ -38,6 +38,24 @@ set(EML_STAT
         ${EML_DIR}/stat/common_stat.h
         )#----
 
+# deep learning: header only, compiled by who includes eml/dl.h
+set(EML_DL
+        ${EML_DIR}/dl.h
+        ${EML_DIR}/dl/core.h
+        ${EML_DIR}/dl/allocator.h
+        ${EML_DIR}/dl/context.h
+        ${EML_DIR}/dl/indexing.h
+        ${EML_DIR}/dl/tensor.h
+        ${EML_DIR}/dl/tensor_ops.h
+        ${EML_DIR}/dl/conv_ops.h
+        ${EML_DIR}/dl/autograd.h
+        ${EML_DIR}/dl/nn.h
+        ${EML_DIR}/dl/loss.h
+        ${EML_DIR}/dl/optim.h
+        ${EML_DIR}/dl/serialize.h
+        ${EML_DIR}/dl/data.h
+        )#----
+
 set(EML_INCLUDE
         ${EML_DIR}/common_math.h
         ${EML_DIR}/config.h
@@ -84,28 +102,9 @@ if (EML_BUILD_DL)
     add_library(eml_dl INTERFACE)
     add_library(eml::dl ALIAS eml_dl)
     target_include_directories(eml_dl INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(eml_dl INTERFACE edera::edera)
+    # the headers in the IDE (nothing to build)
+    add_custom_target(eml_dl_headers SOURCES ${EML_DL})
     target_compile_features(eml_dl INTERFACE cxx_std_17)
 endif ()
 
-
-
-#=======================================================================================================================
-#----[DOCUMENTATION]-----------------------------------------------------------------------------------[DOCUMENTATION]
-#=======================================================================================================================
-if (EML_BUILD_DOCS)
-    find_package(Doxygen)
-    if (DOXYGEN_FOUND)
-        set(DOXYGEN_IN  ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in)
-        set(DOXYGEN_OUT ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile)
-
-        configure_file(${DOXYGEN_IN} ${DOXYGEN_OUT} @ONLY)
-
-        add_custom_target(doc_doxygen ALL
-                COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYGEN_OUT}
-                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-                COMMENT "Generating API documentation with Doxygen"
-                VERBATIM)
-    else ()
-        message(WARNING "eml: Doxygen is needed to build the documentation")
-    endif ()
-endif ()

@@ -1,4 +1,6 @@
 //
+// Created by Fabio Gagliardi on 12/2/2026.
+//
 // tensor_ops.h
 //
 
@@ -46,7 +48,7 @@ TEST_P(dl_ops, broadcasting)
     EXPECT_VALUES_NEAR(col * row, (std::vector<float>{1000, 2000, 3000, 2000, 4000, 6000}), 0.f);
     EXPECT_VALUES_NEAR(m * tensorf::scalar(2.f, ctx), (std::vector<float>{2, 4, 6, 8, 10, 12}), 0.f);
 
-    EXPECT_THROW(m + from({1, 2}, {2}), std::invalid_argument);
+    EXPECT_EML_DEATH(m + from({1, 2}, {2}));
 }//()
 
 
@@ -83,7 +85,7 @@ TEST_P(dl_ops, in_place)
     col += tensorf::scalar(3.f, ctx);
     EXPECT_VALUES_NEAR(z, (std::vector<float>{0, 3, 0, 3}), 0.f);
 
-    EXPECT_THROW(a += from({1, 2}, {2}), std::invalid_argument);
+    EXPECT_EML_DEATH(a += from({1, 2}, {2}));
 }//()
 
 
@@ -128,7 +130,7 @@ TEST_P(dl_ops, reduce_all)
     // on a view
     EXPECT_FLOAT_EQ(sum(a.t()).item(), 11.f);
     EXPECT_FLOAT_EQ(sum(tensorf::empty({0}, ctx)).item(), 0.f);
-    EXPECT_THROW(max(tensorf::empty({0}, ctx)), std::invalid_argument);
+    EXPECT_EML_DEATH(max(tensorf::empty({0}, ctx)));
 }//()
 
 
@@ -154,7 +156,7 @@ TEST_P(dl_ops, reduce_dim)
     tensorf scores = from({0.1f, 0.7f, 0.2f,  0.5f, 0.5f, 0.1f}, {2, 3});
     EXPECT_EQ(argmax(scores, 1).to_host(), (std::vector<int64_t>{1, 0}));     // the first one if equal
     EXPECT_EQ(argmax(scores, 0).to_host(), (std::vector<int64_t>{1, 0, 0}));
-    EXPECT_THROW(sum(a, 2), std::invalid_argument);
+    EXPECT_EML_DEATH(sum(a, 2));
 }//()
 
 
@@ -175,14 +177,15 @@ TEST_P(dl_ops, softmax)
 
     // log_softmax == log(softmax), finite also where softmax is 0
     EXPECT_TRUE(allclose(log_softmax(a), log(s), 1e-5f, 1e-5f));
-    std::vector<float> ls = log_softmax(from({0, 200}, {2})).to_host();
+    auto ls = log_softmax(from({0, 200}, {2})).to_host();
     EXPECT_NEAR(ls[0], -200.f, 1e-3f);
     EXPECT_NEAR(ls[1], 0.f, 1e-6f);
 }//()
 
 
 namespace {
-    std::vector<float> matmul_host(const std::vector<float> &a, const std::vector<float> &b, int64_t M, int64_t K, int64_t N)
+    template<typename A, typename B>
+    std::vector<float> matmul_host(const A &a, const B &b, int64_t M, int64_t K, int64_t N)
     {
         std::vector<float> c(size_t(M * N), 0.f);
         for (int64_t i = 0; i < M; ++i)
@@ -211,9 +214,24 @@ TEST_P(dl_ops, matmul)
     // transposed input (not contiguous)
     tensorf yt = tensorf::uniform({N, K}, -1.f, 1.f, 3, ctx);
     EXPECT_VALUES_NEAR(matmul(x, yt.t()), matmul_host(x.to_host(), yt.t().to_host(), M, K, N), 1e-4f);
+    tensorf xt = tensorf::uniform({K, M}, -1.f, 1.f, 4, ctx);
+    EXPECT_VALUES_NEAR(matmul(xt.t(), y), matmul_host(xt.t().to_host(), y.to_host(), M, K, N), 1e-4f);
+    EXPECT_VALUES_NEAR(matmul(xt.t(), yt.t()), matmul_host(xt.t().to_host(), yt.t().to_host(), M, K, N), 1e-4f);
 
-    EXPECT_THROW(matmul(a, a), std::invalid_argument);
-    EXPECT_THROW(matmul(from({1, 2}, {2}), a), std::invalid_argument);
+    // enough tiles of 64x64 for the register tiling (at least one for every compute unit),
+    // with partial tiles at the edges
+    {
+        const int64_t M2 = 520, K2 = 70, N2 = 330;
+        tensorf p = tensorf::uniform({M2, K2}, -1.f, 1.f, 5, ctx);
+        tensorf q = tensorf::uniform({K2, N2}, -1.f, 1.f, 6, ctx);
+        tensorf qt = tensorf::uniform({N2, K2}, -1.f, 1.f, 7, ctx);
+        tensorf pt = tensorf::uniform({K2, M2}, -1.f, 1.f, 8, ctx);
+        EXPECT_VALUES_NEAR(matmul(p, q), matmul_host(p.to_host(), q.to_host(), M2, K2, N2), 1e-4f);
+        EXPECT_VALUES_NEAR(matmul(pt.t(), qt.t()), matmul_host(pt.t().to_host(), qt.t().to_host(), M2, K2, N2), 1e-4f);
+    }
+
+    EXPECT_EML_DEATH(matmul(a, a));
+    EXPECT_EML_DEATH(matmul(from({1, 2}, {2}), a));
 }//()
 
 
@@ -229,12 +247,42 @@ TEST_P(dl_ops, matmul_batch)
     EXPECT_EQ(xy.shape(), (shape_t{B, M, N}));
 
     for (int64_t i = 0; i < B; ++i) {
-        std::vector<float> xi = x.select(0, i).to_host();
+        auto xi = x.select(0, i).to_host();
         EXPECT_VALUES_NEAR(xy.select(0, i), matmul_host(xi, y.select(0, i).to_host(), M, K, N), 1e-4f);
         EXPECT_VALUES_NEAR(xw.select(0, i), matmul_host(xi, w.to_host(), M, K, N), 1e-4f);
     }
 
-    EXPECT_THROW(matmul(x, tensorf::zeros({2, K, N}, ctx)), std::invalid_argument);
+    EXPECT_EML_DEATH(matmul(x, tensorf::zeros({2, K, N}, ctx)));
+
+    // batched register tiling, transposed and broadcast inputs
+    {
+        const int64_t B2 = 3, M2 = 260, K2 = 40, N2 = 250;
+        tensorf pt = tensorf::uniform({B2, K2, M2}, -1.f, 1.f, 20, ctx);
+        tensorf q = tensorf::uniform({K2, N2}, -1.f, 1.f, 21, ctx);
+        tensorf qt = tensorf::uniform({B2, N2, K2}, -1.f, 1.f, 22, ctx);
+        tensorf pq = matmul(pt.transpose(1, 2), q), pqt = matmul(pt.transpose(1, 2), qt.transpose(1, 2));
+        for (int64_t i = 0; i < B2; ++i) {
+            auto pi = pt.select(0, i).t().to_host();
+            EXPECT_VALUES_NEAR(pq.select(0, i), matmul_host(pi, q.to_host(), M2, K2, N2), 1e-4f);
+            EXPECT_VALUES_NEAR(pqt.select(0, i), matmul_host(pi, qt.select(0, i).t().to_host(), M2, K2, N2), 1e-4f);
+        }
+    }
+
+    // strided inputs, read without a contiguous copy: transposed batches, a narrow, an expanded matrix
+    tensorf xt = tensorf::uniform({B, K, M}, -1.f, 1.f, 13, ctx);
+    tensorf yt = tensorf::uniform({B, N, K}, -1.f, 1.f, 14, ctx);
+    tensorf wide = tensorf::uniform({K, N + 5}, -1.f, 1.f, 15, ctx);
+    tensorf row = tensorf::uniform({1, M, K}, -1.f, 1.f, 16, ctx);
+    tensorf a_t = xt.transpose(1, 2), b_t = yt.transpose(1, 2);
+    tensorf narrow_w = wide.narrow(1, 2, N);
+    tensorf same = row.expand({B, M, K});
+    for (int64_t i = 0; i < B; ++i) {
+        auto ai = a_t.select(0, i).to_host();
+        auto bi = b_t.select(0, i).to_host();
+        EXPECT_VALUES_NEAR(matmul(a_t, b_t).select(0, i), matmul_host(ai, bi, M, K, N), 1e-4f);
+        EXPECT_VALUES_NEAR(matmul(a_t, narrow_w).select(0, i), matmul_host(ai, narrow_w.to_host(), M, K, N), 1e-4f);
+        EXPECT_VALUES_NEAR(matmul(same, y).select(0, i), matmul_host(row.select(0, 0).to_host(), y.select(0, i).to_host(), M, K, N), 1e-4f);
+    }
 
     // K == 0: all zeros
     EXPECT_VALUES_NEAR(matmul(tensorf::empty({2, 0}, ctx), tensorf::empty({0, 3}, ctx)), (std::vector<float>(6, 0.f)), 0.f);

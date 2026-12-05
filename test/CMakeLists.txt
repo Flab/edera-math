@@ -54,6 +54,9 @@ if (EML_BUILD_DL)
             dl_allocator_test.cpp
             dl_tensor_test.cpp
             dl_ops_test.cpp
+            dl_autograd_test.cpp
+            dl_nn_test.cpp
+            dl_data_test.cpp
             )
 
     add_executable(eml_dl_tests dl_test_utils.h ${EML_DL_TEST_SRC})

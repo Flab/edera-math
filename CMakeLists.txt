@@ -6,10 +6,11 @@ project(edera_math LANGUAGES CXX)
 #=======================================================================================================================
 # tests are built only when edera_math is the top-level project
 option(EML_BUILD_TESTS  "Build eml unit tests (downloads GoogleTest)"                 ${PROJECT_IS_TOP_LEVEL})
-option(EML_BUILD_DOCS   "Build the Doxygen documentation"                             OFF)
 option(EML_USE_LIBCXX   "Use LLVM libc++ as the C++ standard library"                 ON)
 option(EML_SANITIZERS   "Build with AddressSanitizer + UndefinedBehaviorSanitizer"    OFF)
 option(EML_BUILD_DL     "Build the deep learning part (tensors on SYCL, needs AdaptiveCpp)" OFF)
+option(EML_BUILD_EXAMPLES "Build the examples (the deep learning ones need EML_BUILD_DL)"  ${PROJECT_IS_TOP_LEVEL})
+option(EML_BUILD_BENCHMARKS "Build the deep learning benchmarks (need EML_BUILD_DL)"  OFF)
 
 
 
@@ -38,6 +39,14 @@ if (EML_BUILD_DL)
         message(STATUS "eml: libc++ OFF because AdaptiveCpp uses libstdc++")
         set(EML_USE_LIBCXX OFF)
     endif ()
+
+    # the containers of the deep learning part: edera (same author), with the same standard library
+    include(FetchContent)
+    FetchContent_Declare(edera
+            GIT_REPOSITORY https://github.com/Flab/edera-containers.git
+            GIT_TAG        v0.1)
+    set(EDERA_USE_LIBCXX OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(edera)
 endif ()
 
 
@@ -71,4 +80,22 @@ add_subdirectory(eml)
 if (EML_BUILD_TESTS)
     enable_testing()
     add_subdirectory(test)
+endif ()
+
+
+
+#=======================================================================================================================
+#----[EXAMPLES]---------------------------------------------------------------------------------------------[EXAMPLES]
+#=======================================================================================================================
+if (EML_BUILD_EXAMPLES AND EML_BUILD_DL)
+    add_subdirectory(examples)
+endif ()
+
+
+
+#=======================================================================================================================
+#----[BENCHMARKS]-----------------------------------------------------------------------------------------[BENCHMARKS]
+#=======================================================================================================================
+if (EML_BUILD_BENCHMARKS AND EML_BUILD_DL)
+    add_subdirectory(benchmarks)
 endif ()

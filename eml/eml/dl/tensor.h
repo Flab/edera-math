@@ -1,26 +1,25 @@
 //
+// Created by Fabio Gagliardi on 12/2/2026.
+//
 // n-dimensional tensor on a SYCL device (AdaptiveCpp)
 //
 //  - the copy of a tensor shares the memory (like PyTorch): clone() makes a real copy
 //  - reshape (when contiguous), transpose, permute, narrow, unsqueeze, squeeze are views: no copy
 //  - the operations are asynchronous on the in-order queue of the context:
 //    to_host() and item() wait for the result
+//  - a wrong argument (shape, dimension, index) prints a message and aborts
 //
 
-#ifndef EDERA_MATH_TENSOR_H
-#define EDERA_MATH_TENSOR_H
+#ifndef EDERA_MATH_DL_TENSOR_H
+#define EDERA_MATH_DL_TENSOR_H
 
-#include "eml/geom/rn/dl_context.h"
+#include "eml/dl/context.h"
+#include "eml/dl/indexing.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
 #include <type_traits>
-#include <vector>
+#include <utility>
 
 
 
@@ -28,97 +27,11 @@ namespace eml::dl{
 
 
 
-//======================================================================================================================
-//----LAYOUT  (it goes into the kernels: trivially copyable, fixed max rank)
-//======================================================================================================================
-
-    constexpr int max_rank = 8;
-
-    using shape_t = std::vector<int64_t>;
-
-
-    struct layout
-    {
-        int32_t rank = 0;
-        int64_t dims   [max_rank] = {};
-        int64_t strides[max_rank] = {};
-        int64_t offset = 0;     ///< in elements, from the start of the storage
-
-
-        static layout contiguous(const shape_t &_shape)
-        {
-            if (_shape.size() > size_t(max_rank))
-                throw std::invalid_argument{"eml::dl: rank greater than " + std::to_string(max_rank)};
-
-            layout l;
-            l.rank = int32_t(_shape.size());
-            int64_t s = 1;
-            for (int d = l.rank - 1; d >= 0; --d) {
-                if (_shape[d] < 0)
-                    throw std::invalid_argument{"eml::dl: negative dimension"};
-                l.dims[d]    = _shape[d];
-                l.strides[d] = s;
-                s *= _shape[d];
-            }
-            return l;
-        }//()
-
-
-        int64_t numel() const
-        {
-            int64_t n = 1;
-            for (int d = 0; d < rank; ++d)
-                n *= dims[d];
-            return n;
-        }//()
-
-
-        bool is_contiguous() const
-        {
-            int64_t s = 1;
-            for (int d = rank - 1; d >= 0; --d) {
-                if (dims[d] != 1 && strides[d] != s)
-                    return false;
-                s *= dims[d];
-            }
-            return true;
-        }//()
-
-
-        shape_t shape() const
-        {
-            return shape_t(dims, dims + rank);
-        }//()
-
-
-        /// position in the storage of the element number _i (in row-major order): usable in the kernels
-        int64_t offset_of(int64_t _i) const
-        {
-            int64_t off = offset;
-            for (int d = rank - 1; d >= 0; --d) {
-                off += (_i % dims[d]) * strides[d];
-                _i  /=  dims[d];
-            }
-            return off;
-        }//()
-    };//----
-
-
     inline int normalize_dim(int _dim, int _rank)
     {
         int d = _dim < 0 ? _dim + _rank : _dim;
-        if (d < 0 || d >= _rank)
-            throw std::invalid_argument{"eml::dl: dimension " + std::to_string(_dim) + " out of range"};
+        EML_DL_CHECK(d >= 0 && d < _rank, "dimension %d out of range for rank %d", _dim, _rank);
         return d;
-    }//()
-
-
-    inline std::string to_string(const shape_t &_shape)
-    {
-        std::string s = "(";
-        for (size_t i = 0; i < _shape.size(); ++i)
-            s += (i ? ", " : "") + std::to_string(_shape[i]);
-        return s + ")";
     }//()
 
 
@@ -128,10 +41,10 @@ namespace eml::dl{
 //----STORAGE  (a block of the caching allocator)
 //======================================================================================================================
 
-    class storage
+    class storage : public ref_counted
     {
     public:
-        storage(std::shared_ptr<context> _ctx, size_t _bytes)
+        storage(context_ptr _ctx, size_t _bytes)
             :m_ctx{std::move(_ctx)}
             ,m_ptr{m_ctx->allocator().allocate(_bytes)}
             ,m_bytes{_bytes}
@@ -142,17 +55,17 @@ namespace eml::dl{
 
         ~storage()
         {
-            m_ctx->allocator().deallocate(m_ptr);
+            m_ctx->allocator().deallocate(m_ptr, m_bytes);
         }//()
 
-        void*                           data()  const { return m_ptr; }
-        size_t                          bytes() const { return m_bytes; }
-        const std::shared_ptr<context>& ctx()   const { return m_ctx; }
+        void*              data()  const { return m_ptr; }
+        size_t             bytes() const { return m_bytes; }
+        const context_ptr& ctx()   const { return m_ctx; }
 
     private:
-        std::shared_ptr<context> m_ctx;
-        void*                    m_ptr;
-        size_t                   m_bytes;
+        context_ptr m_ctx;
+        void*       m_ptr;
+        size_t      m_bytes;
     };//----
 
 
@@ -163,14 +76,6 @@ namespace eml::dl{
 //======================================================================================================================
 
     namespace detail{
-
-        inline uint64_t splitmix64(uint64_t _x)
-        {
-            _x += 0x9E3779B97F4A7C15ull;
-            _x = (_x ^ (_x >> 30)) * 0xBF58476D1CE4E5B9ull;
-            _x = (_x ^ (_x >> 27)) * 0x94D049BB133111EBull;
-            return _x ^ (_x >> 31);
-        }//()
 
         /// uniform in [0, 1)
         template<typename T> inline T uniform01(uint64_t _seed, uint64_t _i)
@@ -205,54 +110,64 @@ namespace eml::dl{
 
     //----CREATION
 
-        static tensor empty(const shape_t &_shape, std::shared_ptr<context> _ctx = default_context())
+        static tensor empty(const shape_t &_shape, const context_ptr &_ctx = default_context())
         {
             tensor t;
             t.m_layout  = layout::contiguous(_shape);
-            t.m_storage = std::make_shared<storage>(std::move(_ctx), size_t(t.m_layout.numel()) * sizeof(T));
+            t.m_storage = make_ref<storage>(_ctx, size_t(t.m_layout.numel()) * sizeof(T));
             return t;
         }//()
 
-        static tensor full(const shape_t &_shape, T _value, std::shared_ptr<context> _ctx = default_context())
+        static tensor full(const shape_t &_shape, T _value, const context_ptr &_ctx = default_context())
         {
-            tensor t = empty(_shape, std::move(_ctx));
+            tensor t = empty(_shape, _ctx);
             t.fill(_value);
             return t;
         }//()
 
-        static tensor zeros(const shape_t &_shape, std::shared_ptr<context> _ctx = default_context())
+        static tensor zeros(const shape_t &_shape, const context_ptr &_ctx = default_context())
         {
-            return full(_shape, T(0), std::move(_ctx));
+            return full(_shape, T(0), _ctx);
         }//()
 
-        static tensor ones(const shape_t &_shape, std::shared_ptr<context> _ctx = default_context())
+        static tensor ones(const shape_t &_shape, const context_ptr &_ctx = default_context())
         {
-            return full(_shape, T(1), std::move(_ctx));
+            return full(_shape, T(1), _ctx);
         }//()
 
         /// rank 0 tensor
-        static tensor scalar(T _value, std::shared_ptr<context> _ctx = default_context())
+        static tensor scalar(T _value, const context_ptr &_ctx = default_context())
         {
-            return full({}, _value, std::move(_ctx));
+            return full({}, _value, _ctx);
         }//()
 
-        /// copies the host values (row-major): waits for the copy
-        static tensor from_host(const std::vector<T> &_values, const shape_t &_shape,
-                                std::shared_ptr<context> _ctx = default_context())
+        /// copies _n host values (row-major): waits for the copy
+        static tensor from_host(const T *_values, size_t _n, const shape_t &_shape,
+                                const context_ptr &_ctx = default_context())
         {
-            tensor t = empty(_shape, std::move(_ctx));
-            if (size_t(t.numel()) != _values.size())
-                throw std::invalid_argument{"eml::dl::tensor::from_host: " + std::to_string(_values.size()) +
-                                            " values for the shape " + to_string(_shape)};
-            if (!_values.empty())
-                t.queue().memcpy(t.data(), _values.data(), _values.size() * sizeof(T)).wait();
+            tensor t = empty(_shape, _ctx);
+            EML_DL_CHECK(size_t(t.numel()) == _n, "from_host: %zu values for the shape %s", _n, EML_SHAPE(_shape));
+            if (_n > 0)
+                t.queue().memcpy(t.data(), _values, _n * sizeof(T)).wait();
             return t;
         }//()
 
-        /// 0, 1, ..., n-1
-        static tensor arange(int64_t _n, std::shared_ptr<context> _ctx = default_context())
+        static tensor from_host(const array_t<T> &_values, const shape_t &_shape,
+                                const context_ptr &_ctx = default_context())
         {
-            tensor t = empty({_n}, std::move(_ctx));
+            return from_host(_values.data(), _values.size(), _shape, _ctx);
+        }//()
+
+        static tensor from_host(std::initializer_list<T> _values, const shape_t &_shape,
+                                const context_ptr &_ctx = default_context())
+        {
+            return from_host(_values.begin(), _values.size(), _shape, _ctx);
+        }//()
+
+        /// 0, 1, ..., n-1
+        static tensor arange(int64_t _n, const context_ptr &_ctx = default_context())
+        {
+            tensor t = empty({_n}, _ctx);
             T *p = t.data();
             if (_n > 0)
                 t.queue().parallel_for(sycl::range<1>(size_t(_n)), [=](sycl::id<1> i){ p[i] = T(i[0]); });
@@ -261,10 +176,10 @@ namespace eml::dl{
 
         /// uniform in [lo, hi)
         static tensor uniform(const shape_t &_shape, T _lo, T _hi, uint64_t _seed,
-                              std::shared_ptr<context> _ctx = default_context())
+                              const context_ptr &_ctx = default_context())
         {
             static_assert(std::is_floating_point_v<T>, "uniform: floating point only");
-            tensor t = empty(_shape, std::move(_ctx));
+            tensor t = empty(_shape, _ctx);
             T *p = t.data();
             if (t.numel() > 0)
                 t.queue().parallel_for(sycl::range<1>(size_t(t.numel())), [=](sycl::id<1> i){
@@ -275,10 +190,10 @@ namespace eml::dl{
 
         /// normal distribution (Box-Muller)
         static tensor normal(const shape_t &_shape, T _mean, T _stddev, uint64_t _seed,
-                             std::shared_ptr<context> _ctx = default_context())
+                             const context_ptr &_ctx = default_context())
         {
             static_assert(std::is_floating_point_v<T>, "normal: floating point only");
-            tensor t = empty(_shape, std::move(_ctx));
+            tensor t = empty(_shape, _ctx);
             T *p = t.data();
             if (t.numel() > 0)
                 t.queue().parallel_for(sycl::range<1>(size_t(t.numel())), [=](sycl::id<1> i){
@@ -293,7 +208,7 @@ namespace eml::dl{
 
     //----INFO
 
-        bool    defined()       const { return m_storage != nullptr; }
+        bool    defined()       const { return bool(m_storage); }
         int     rank()          const { return m_layout.rank; }
         int64_t numel()         const { return m_layout.numel(); }
         shape_t shape()         const { return m_layout.shape(); }
@@ -304,14 +219,14 @@ namespace eml::dl{
 
         const layout& get_layout() const { return m_layout; }
 
-        /// start of the storage: the kernels use it with layout::offset_of
+        /// start of the storage: the kernels add the offsets of detail::strided_plan
         T* base() const { return static_cast<T*>(check()->data()); }
 
         /// first element (for contiguous tensors it is the whole data)
         T* data() const { return base() + m_layout.offset; }
 
-        const std::shared_ptr<context>& ctx()   const { return check()->ctx(); }
-        sycl::queue&                    queue() const { return check()->ctx()->queue(); }
+        const context_ptr& ctx()   const { return check()->ctx(); }
+        sycl::queue&       queue() const { return check()->ctx()->queue(); }
 
         /// true if the two tensors use the same memory
         bool shares_storage(const tensor &_o) const { return m_storage == _o.m_storage; }
@@ -327,9 +242,9 @@ namespace eml::dl{
                 queue().fill(data(), _value, size_t(numel()));
             } else {
                 T *b = base();
-                layout l = m_layout;
-                queue().parallel_for(sycl::range<1>(size_t(numel())), [=](sycl::id<1> i){
-                    b[l.offset_of(int64_t(i[0]))] = _value;
+                const layout *ls[1] = {&m_layout};
+                detail::for_each_strided(queue(), detail::make_plan(ls), [=](int64_t, const detail::offsets<1> &o){
+                    b[o.v[0]] = _value;
                 });
             }
             return *this;
@@ -339,11 +254,9 @@ namespace eml::dl{
         /// copies the values of _src (same shape, any layout, same context)
         tensor& copy_(const tensor &_src)
         {
-            if (_src.shape() != shape())
-                throw std::invalid_argument{"eml::dl::tensor::copy_: shape " + to_string(_src.shape()) +
-                                            " instead of " + to_string(shape())};
-            if (_src.ctx() != ctx())
-                throw std::invalid_argument{"eml::dl::tensor::copy_: different contexts, use to()"};
+            EML_DL_CHECK(_src.shape() == shape(), "copy_: shape %s instead of %s",
+                         EML_SHAPE(_src.shape()), EML_SHAPE(shape()));
+            EML_DL_CHECK(_src.ctx() == ctx(), "copy_: different contexts, use to()");
             if (numel() == 0)
                 return *this;
 
@@ -352,9 +265,9 @@ namespace eml::dl{
             } else {
                 T *d = base();
                 const T *s = _src.base();
-                layout dl = m_layout, sl = _src.m_layout;
-                queue().parallel_for(sycl::range<1>(size_t(numel())), [=](sycl::id<1> i){
-                    d[dl.offset_of(int64_t(i[0]))] = s[sl.offset_of(int64_t(i[0]))];
+                const layout *ls[2] = {&m_layout, &_src.m_layout};
+                detail::for_each_strided(queue(), detail::make_plan(ls), [=](int64_t, const detail::offsets<2> &o){
+                    d[o.v[0]] = s[o.v[1]];
                 });
             }
             return *this;
@@ -376,12 +289,13 @@ namespace eml::dl{
 
 
         /// the values in row-major order: waits
-        std::vector<T> to_host() const
+        array_t<T> to_host() const
         {
             tensor c = contiguous();
-            std::vector<T> v(size_t(c.numel()));
-            if (!v.empty())
-                c.queue().memcpy(v.data(), c.data(), v.size() * sizeof(T)).wait();
+            const size_t n = size_t(c.numel());
+            array_t<T> v = filled_array<T>(n);
+            if (n > 0)
+                c.queue().memcpy(v.data(), c.data(), n * sizeof(T)).wait();
             else
                 c.queue().wait();
             return v;
@@ -390,15 +304,14 @@ namespace eml::dl{
         /// the value of a tensor with one element: waits
         T item() const
         {
-            if (numel() != 1)
-                throw std::invalid_argument{"eml::dl::tensor::item: " + std::to_string(numel()) + " elements"};
+            EML_DL_CHECK(numel() == 1, "item: the tensor has %lld elements", (long long)numel());
             T v{};
             queue().memcpy(&v, data(), sizeof(T)).wait();
             return v;
         }//()
 
         /// copy on another device (through the host)
-        tensor to(const std::shared_ptr<context> &_ctx) const
+        tensor to(const context_ptr &_ctx) const
         {
             if (_ctx == ctx())
                 return *this;
@@ -415,8 +328,7 @@ namespace eml::dl{
             int infer = -1;
             for (size_t i = 0; i < _shape.size(); ++i) {
                 if (_shape[i] == -1) {
-                    if (infer >= 0)
-                        throw std::invalid_argument{"eml::dl::tensor::reshape: more than one -1"};
+                    EML_DL_CHECK(infer < 0, "reshape: more than one -1 in %s", EML_SHAPE(_shape));
                     infer = int(i);
                 } else {
                     known *= _shape[i];
@@ -426,9 +338,7 @@ namespace eml::dl{
                 _shape[size_t(infer)] = numel() / known;
 
             layout nl = layout::contiguous(_shape);
-            if (nl.numel() != numel())
-                throw std::invalid_argument{"eml::dl::tensor::reshape: " + to_string(shape()) +
-                                            " cannot become " + to_string(_shape)};
+            EML_DL_CHECK(nl.numel() == numel(), "reshape: %s cannot become %s", EML_SHAPE(shape()), EML_SHAPE(_shape));
 
             tensor c = contiguous();
             nl.offset = c.m_layout.offset;
@@ -455,29 +365,31 @@ namespace eml::dl{
         /// transpose of the last two dimensions
         tensor t() const
         {
-            if (rank() < 2)
-                throw std::invalid_argument{"eml::dl::tensor::t: rank less than 2"};
+            EML_DL_CHECK(rank() >= 2, "t: rank %d less than 2", rank());
             return transpose(-2, -1);
         }//()
 
 
         /// _order[i] is the old dimension that goes in position i
-        tensor permute(const std::vector<int> &_order) const
+        tensor permute(const int *_order, int _n) const
         {
-            if (int(_order.size()) != rank())
-                throw std::invalid_argument{"eml::dl::tensor::permute: wrong number of dimensions"};
+            EML_DL_CHECK(_n == rank(), "permute: %d dimensions for a tensor of rank %d", _n, rank());
 
             tensor t = *this;
-            std::vector<bool> used(size_t(rank()), false);
+            bool used[max_rank] = {};
             for (int i = 0; i < rank(); ++i) {
-                int d = normalize_dim(_order[size_t(i)], rank());
-                if (used[size_t(d)])
-                    throw std::invalid_argument{"eml::dl::tensor::permute: repeated dimension"};
-                used[size_t(d)] = true;
+                int d = normalize_dim(_order[i], rank());
+                EML_DL_CHECK(!used[d], "permute: repeated dimension %d", d);
+                used[d] = true;
                 t.m_layout.dims[i]    = m_layout.dims[d];
                 t.m_layout.strides[i] = m_layout.strides[d];
             }
             return t;
+        }//()
+
+        tensor permute(std::initializer_list<int> _order) const
+        {
+            return permute(_order.begin(), int(_order.size()));
         }//()
 
 
@@ -485,8 +397,9 @@ namespace eml::dl{
         tensor narrow(int _dim, int64_t _start, int64_t _length) const
         {
             int d = normalize_dim(_dim, rank());
-            if (_start < 0 || _length < 0 || _start + _length > m_layout.dims[d])
-                throw std::invalid_argument{"eml::dl::tensor::narrow: out of range"};
+            EML_DL_CHECK(_start >= 0 && _length >= 0 && _start + _length <= m_layout.dims[d],
+                         "narrow: [%lld, %lld) out of the dimension %d of size %lld",
+                         (long long)_start, (long long)(_start + _length), d, (long long)m_layout.dims[d]);
 
             tensor t = *this;
             t.m_layout.offset += _start * m_layout.strides[d];
@@ -503,8 +416,7 @@ namespace eml::dl{
 
         tensor unsqueeze(int _dim) const
         {
-            if (rank() >= max_rank)
-                throw std::invalid_argument{"eml::dl::tensor::unsqueeze: max rank"};
+            EML_DL_CHECK(rank() < max_rank, "unsqueeze: the rank is already %d", max_rank);
             int d = normalize_dim(_dim, rank() + 1);
 
             tensor t = *this;
@@ -522,8 +434,7 @@ namespace eml::dl{
         tensor squeeze(int _dim) const
         {
             int d = normalize_dim(_dim, rank());
-            if (m_layout.dims[d] != 1)
-                throw std::invalid_argument{"eml::dl::tensor::squeeze: the dimension is not 1"};
+            EML_DL_CHECK(m_layout.dims[d] == 1, "squeeze: the dimension %d is %lld, not 1", d, (long long)m_layout.dims[d]);
 
             tensor t = *this;
             layout &l = t.m_layout;
@@ -542,8 +453,7 @@ namespace eml::dl{
         /// do not write in it: more elements use the same memory
         tensor expand(const shape_t &_shape) const
         {
-            if (_shape.size() < size_t(rank()) || _shape.size() > size_t(max_rank))
-                throw std::invalid_argument{"eml::dl::tensor::expand: " + to_string(shape()) + " -> " + to_string(_shape)};
+            EML_DL_CHECK(_shape.size() >= size_t(rank()), "expand: %s -> %s", EML_SHAPE(shape()), EML_SHAPE(_shape));
 
             tensor t = *this;
             layout l;
@@ -561,7 +471,7 @@ namespace eml::dl{
                     l.dims[i] = _shape[size_t(i)];
                     l.strides[i] = 0;
                 } else {
-                    throw std::invalid_argument{"eml::dl::tensor::expand: " + to_string(shape()) + " -> " + to_string(_shape)};
+                    EML_DL_FAIL("expand: %s -> %s", EML_SHAPE(shape()), EML_SHAPE(_shape));
                 }
             }
             t.m_layout = l;
@@ -572,13 +482,12 @@ namespace eml::dl{
     private:
         const storage* check() const
         {
-            if (!m_storage)
-                throw std::logic_error{"eml::dl::tensor: empty tensor"};
+            EML_DL_CHECK(m_storage, "empty tensor");
             return m_storage.get();
         }//()
 
-        std::shared_ptr<storage> m_storage;
-        layout                   m_layout;
+        ref_ptr<storage> m_storage;
+        layout           m_layout;
     };//----
 
 
@@ -588,21 +497,28 @@ namespace eml::dl{
 //----PRINT
 //======================================================================================================================
 
-    template<typename T> std::string to_string(const tensor<T> &_t)
+    /// "tensor(2, 3) [1 2 3 4 5 6]", at most 16 values
+    template<typename T> string_t to_string(const tensor<T> &_t)
     {
-        std::ostringstream os;
-        os << "tensor" << to_string(_t.shape()) << " [";
-        std::vector<T> v = _t.to_host();
+        string_t s{"tensor"};
+        s.append_frw(_t.shape().str().c_str());
+        s.append_frw(" [");
+        array_t<T> v = _t.to_host();
         for (size_t i = 0; i < v.size(); ++i) {
-            if (i == 16) { os << " ..."; break; }
-            os << (i ? " " : "") << v[i];
+            if (i == 16) { s.append_frw(" ..."); break; }
+            char buf[64];
+            if constexpr (std::is_floating_point_v<T>)
+                std::snprintf(buf, sizeof(buf), i ? " %g" : "%g", double(v[i]));
+            else
+                std::snprintf(buf, sizeof(buf), i ? " %lld" : "%lld", (long long)v[i]);
+            s.append_frw(buf);
         }
-        os << "]";
-        return os.str();
+        s.append_frw("]");
+        return s;
     }//()
 
 
 
 }//eml::dl
 
-#endif //EDERA_MATH_TENSOR_H
+#endif //EDERA_MATH_DL_TENSOR_H

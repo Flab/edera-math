@@ -1,15 +1,16 @@
 //
+// Created by Fabio Gagliardi on 12/2/2026.
+//
 // device selection and context (in-order queue + caching allocator)
 //
 
 #ifndef EDERA_MATH_DL_CONTEXT_H
 #define EDERA_MATH_DL_CONTEXT_H
 
-#include "eml/geom/rn/dl_allocator.h"
+#include "eml/dl/allocator.h"
 
 #include <cstdlib>
-#include <memory>
-#include <string>
+#include <cstring>
 
 
 
@@ -38,7 +39,7 @@ namespace eml::dl{
     }//()
 
 
-    inline std::string backend_name(const sycl::device &_d)
+    inline const char* backend_name(const sycl::device &_d)
     {
         switch (_d.get_backend()) {
             case sycl::backend::cuda:       return "cuda";
@@ -54,7 +55,8 @@ namespace eml::dl{
     /// the best GPU, or the first GPU of the backend in the variable EML_DEVICE (cuda, hip, ocl, level_zero)
     inline sycl::device select_device()
     {
-        std::vector<sycl::device> devices = sycl::device::get_devices();
+        // the list comes from SYCL as a std::vector: it is only read here
+        const auto devices = sycl::device::get_devices();
         const char *wanted = std::getenv("EML_DEVICE");
 
         const sycl::device *best = nullptr;
@@ -63,7 +65,7 @@ namespace eml::dl{
             int s = device_score(d);
             if (s < 0)
                 continue;
-            if (wanted != nullptr && backend_name(d) == wanted)
+            if (wanted != nullptr && std::strcmp(backend_name(d), wanted) == 0)
                 return d;
             if (s > best_score) {
                 best_score = s;
@@ -71,8 +73,7 @@ namespace eml::dl{
             }
         }
 
-        if (best == nullptr)
-            throw std::runtime_error{"eml::dl: no SYCL GPU with USM device allocations"};
+        EML_DL_CHECK(best != nullptr, "no SYCL GPU with USM device allocations");
         return *best;
     }//()
 
@@ -83,52 +84,81 @@ namespace eml::dl{
 //----CONTEXT
 //======================================================================================================================
 
-    /// a device with its in-order queue and its memory pool: tensors keep it alive
-    class context
+    class context;
+    using context_ptr = ref_ptr<context>;
+
+
+    /// a device with its in-order queue and its memory pool: tensors keep it alive (ref_ptr)
+    class context : public ref_counted
     {
     public:
         explicit context(const sycl::device &_device)
-            :m_queue{_device, rethrow_async_error, sycl::property::queue::in_order{}}
-            ,m_allocator{std::make_shared<caching_allocator>(m_queue)}
+            :m_queue{_device, abort_on_async_error, sycl::property::queue::in_order{}}
+            ,m_allocator{m_queue}
+            ,m_max_group{_device.get_info<sycl::info::device::max_work_group_size>()}
+            ,m_units{size_t(_device.get_info<sycl::info::device::max_compute_units>())}
         {}//()
 
-        static std::shared_ptr<context> create(const sycl::device &_device)
+        context(const context&) = delete;
+        context& operator =(const context&) = delete;
+
+        static context_ptr create(const sycl::device &_device)
         {
-            return std::make_shared<context>(_device);
+            return make_ref<context>(_device);
         }//()
 
 
         sycl::queue&       queue()        { return m_queue; }
         sycl::device       device() const { return m_queue.get_device(); }
-        caching_allocator& allocator()    { return *m_allocator; }
+        caching_allocator& allocator()    { return m_allocator; }
 
         bool has_fp64() const { return device().has(sycl::aspect::fp64); }
 
-        std::string name() const
+        /// the most work items in a group (read once: asking the device every time costs)
+        size_t max_group_size() const { return m_max_group; }
+
+        /// the compute units (streaming multiprocessors, execution unit groups): fewer groups leave some idle
+        size_t compute_units() const { return m_units; }
+
+        /// "cuda: NVIDIA GeForce RTX 2070 Super"
+        string_t name() const
         {
-            return backend_name(device()) + ": " + device().get_info<sycl::info::device::name>();
+            // get_info gives a std::string (SYCL API): it is copied at once
+            string_t n{backend_name(device())};
+            n.append_frw(": ");
+            n.append_frw(device().get_info<sycl::info::device::name>().c_str());
+            return n;
         }//()
 
-        /// waits for all the work; the asynchronous errors become exceptions
+        /// waits for all the work; an asynchronous error aborts
         void wait() { m_queue.wait_and_throw(); }
 
     private:
-        /// the default handler of AdaptiveCpp calls std::terminate: here the first error is thrown
-        static void rethrow_async_error(sycl::exception_list _list)
+        /// SYCL reports the errors of the kernels as exceptions in a list: eml prints the first one and aborts
+        static void abort_on_async_error(sycl::exception_list _list)
         {
-            for (const std::exception_ptr &e : _list)
-                std::rethrow_exception(e);
+            for (const std::exception_ptr &e : _list) {
+                try {
+                    std::rethrow_exception(e);
+                } catch (const sycl::exception &ex) {
+                    EML_DL_FAIL("asynchronous SYCL error: %s", ex.what());
+                } catch (...) {
+                    EML_DL_FAIL("asynchronous SYCL error");
+                }
+            }
         }//()
 
-        sycl::queue                         m_queue;
-        std::shared_ptr<caching_allocator>  m_allocator;
+        sycl::queue        m_queue;
+        caching_allocator  m_allocator;
+        size_t             m_max_group;
+        size_t             m_units;
     };//----
 
 
     /// the context of select_device(), created at the first call
-    inline std::shared_ptr<context> default_context()
+    inline const context_ptr& default_context()
     {
-        static std::shared_ptr<context> ctx = context::create(select_device());
+        static context_ptr ctx = context::create(select_device());
         return ctx;
     }//()
 

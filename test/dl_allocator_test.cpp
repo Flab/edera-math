@@ -1,5 +1,7 @@
 //
-// dl_allocator.h and dl_context.h
+// Created by Fabio Gagliardi on 12/2/2026.
+//
+// dl/allocator.h and dl/context.h
 //
 
 #include "dl_test_utils.h"
@@ -47,7 +49,7 @@ TEST(dl_context, static_context_exits_cleanly)
     // the test runs in a new process (threadsafe: the binary is executed again)
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT({
-        static std::shared_ptr<context> c = context::create(select_device());
+        static context_ptr c = context::create(select_device());
         tensorf t = tensorf::ones({1000}, c);
         tensorf u = t * 2.f;                       // a block in use and one in the cache at exit
         if (sum(u).item() == 2000.f)
@@ -68,7 +70,7 @@ TEST_P(dl_allocator_device, reuse_without_free)
 
     void *p = a.allocate(1000);
     EXPECT_EQ(a.stats().bytes_in_use, 1024u);
-    a.deallocate(p);
+    a.deallocate(p, 1000);
     EXPECT_EQ(a.stats().bytes_in_use, 0u);
     EXPECT_EQ(a.stats().bytes_cached, 1024u);
 
@@ -83,9 +85,9 @@ TEST_P(dl_allocator_device, reuse_without_free)
     EXPECT_NE(r, p);
     EXPECT_EQ(a.stats().device_allocations, 2u);
 
-    a.deallocate(q);
-    a.deallocate(r);
-    a.deallocate(nullptr);
+    a.deallocate(q, 600);
+    a.deallocate(r, 5000);
+    a.deallocate(nullptr, 0);
 
     a.empty_cache();
     EXPECT_EQ(a.stats().bytes_cached, 0u);
@@ -97,12 +99,10 @@ TEST_P(dl_allocator_device, alignment)
 {
     // OpenMP gives 64 bytes with malloc_device: the allocator gives 256 everywhere
     caching_allocator a{sycl::queue{ctx->device(), sycl::property::queue::in_order{}}};
-    std::vector<void*> blocks;
-    for (size_t b : {1u, 100u, 777u, 4096u, 100000u, 3000000u})
-        blocks.push_back(a.allocate(b));
-    for (void *p : blocks) {
+    for (size_t b : {1u, 100u, 777u, 4096u, 100000u, 3000000u}) {
+        void *p = a.allocate(b);
         EXPECT_EQ(reinterpret_cast<uintptr_t>(p) % caching_allocator::alignment, 0u);
-        a.deallocate(p);
+        a.deallocate(p, b);
     }
 }//()
 
@@ -136,7 +136,7 @@ TEST_P(dl_allocator_device, reuse_is_ordered)
         tensorf tmp = tensorf::full({1 << 16}, float(i), ctx) * 3.f;   // freed at the end of the iteration
         keep = tmp + 1.f;
     }
-    std::vector<float> v = keep.to_host();
+    auto v = keep.to_host();
     for (float f : v)
         ASSERT_EQ(f, 58.f);
 }//()
@@ -146,16 +146,19 @@ TEST_P(dl_allocator_device, out_of_memory_releases_the_cache)
 {
     caching_allocator a{sycl::queue{ctx->device(), sycl::property::queue::in_order{}}};
     void *p = a.allocate(4096);
-    a.deallocate(p);
+    a.deallocate(p, 4096);
     EXPECT_GT(a.stats().bytes_cached, 0u);
 
-    // an impossible request throws std::bad_alloc after having released the cache
-    EXPECT_THROW(a.allocate(size_t(1) << 60), std::bad_alloc);
+    // an impossible request gives nullptr after having released the cache
+    EXPECT_EQ(a.try_allocate(size_t(1) << 60), nullptr);
     EXPECT_EQ(a.stats().bytes_cached, 0u);
 
-    // the error of the failed allocation was removed: a wait does not find it (it called std::terminate)
-    EXPECT_NO_THROW(ctx->wait());
+    // the error of the failed allocation was removed: a wait does not find it (it would abort)
+    ctx->wait();
     void *q = a.allocate(4096);
     EXPECT_NE(q, nullptr);
-    a.deallocate(q);
+    a.deallocate(q, 4096);
+
+    // allocate() aborts when the memory is not there
+    EXPECT_EML_DEATH(a.allocate(size_t(1) << 60));
 }//()
